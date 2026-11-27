@@ -42,9 +42,9 @@ The template may be public. Your real configuration repository should remain pri
 - `cli/`: cross-platform `statusline.js` and `title.js` scripts for `agy` CLI
 - `hooks.json` & `hooks/git-guard.js`: `PreToolUse` safety guardrail for terminal git commands
 - `memory/README.md` & `knowledge/README.md`: placeholders for progressive-disclosure global memory (`~/.gemini/config/memory/`) and UI knowledge items (`~/.gemini/antigravity/knowledge/`)
-- `config/config.example.json`: portable display preferences; permissions remain host-controlled
+- `config/config.example.json` & `config/config.auto.example.json`: portable display preferences and opt-in Auto permission + sandbox template
 - `config/mcp_config.example.json`: sanitized `~/.gemini/config/mcp_config.json` template
-- `config/cli-settings.example.json`: portable CLI preferences (grouped picker and `statusLine`/`title` scripts) with no pre-trusted directories
+- `config/cli-settings.example.json` & `config/cli-settings.auto.example.json`: portable CLI preferences (grouped picker, `historySize`, `statusLine`/`title`, and opt-in Auto mode + `.env` deny rules) with no pre-trusted directories
 - `scripts/install.py`, `scripts/verify.py`, `scripts/clean.py`, `scripts/memory.py`, `scripts/knowledge.py`: cross-platform installer (`--dry-run`, `--skip-rules`, `--skip-memory`), zero-leftover artifact & secret-scanning verifier, stale crash-log cleaner (`--runtime`), and memory/knowledge sync tools
 
 ## Installation behavior and verification
@@ -52,8 +52,9 @@ The template may be public. Your real configuration repository should remain pri
 Existing permissions, disabled plugins, custom hooks, MCP entries, CLI preferences,
 and workspace trust take precedence over template defaults. Fresh installs leave
 permissions to the host, enable no plugins, trust no directories in advance, and
-do not seed Remote Control or migration state. Choose `--profile turbo` explicitly
-for broad permission defaults; existing settings still win. See
+do not seed Remote Control or migration state. Choose `--profile auto` for sandboxed
+Auto defaults (`agentMode: "auto"`, `editor: "code --wait"`, `.env` deny rules), or
+`--profile turbo` explicitly for unrestricted permission defaults; existing settings still win. See
 [configuration choices](config/README.md).
 Existing rules and memory are kept; `--replace-rules` deliberately replaces rules.
 `--skip-rules` skips rules, memory, and knowledge entirely. Invalid target JSON or

@@ -39,7 +39,7 @@ claude-user-config-template / codex-user-config-template
 
 已有权限、插件禁用状态、自定义 hooks、MCP、CLI 偏好和信任目录优先于模板。
 首次安装沿用宿主权限默认值，不批量启用插件，不预置信任目录，
-不写入 Remote Control 或迁移状态。需要宽权限时显式选择 `--profile turbo`；
+不写入 Remote Control 或迁移状态。需要智能沙箱默认值时显式选择 `--profile auto`（含 `agentMode: "auto"`、`editor: "code --wait"` 与 `.env` 拒绝规则）；需要无限制宽权限时显式选择 `--profile turbo`；
 已有值仍优先。完整取舍见[配置说明](config/README.md)。
 已有规则和记忆默认保留；显式替换规则使用 `--replace-rules`。
 `--skip-rules` 完整跳过规则、记忆和知识库。目标 JSON、字段类型或已知 CLI 选项无效时，安装器

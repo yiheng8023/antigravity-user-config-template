@@ -41,9 +41,15 @@ CLI_BOOLEANS = (
     "notifications", "showFeedbackSurvey", "showTips", "useG1Credits",
     "useTerminalCursor", "vimInsertFirst",
 )
-TURBO_TEMPLATES = {
-    "config/config.example.json": "config/config.turbo.example.json",
-    "config/cli-settings.example.json": "config/cli-settings.turbo.example.json",
+PROFILE_TEMPLATES = {
+    "auto": {
+        "config/config.example.json": "config/config.auto.example.json",
+        "config/cli-settings.example.json": "config/cli-settings.auto.example.json",
+    },
+    "turbo": {
+        "config/config.example.json": "config/config.turbo.example.json",
+        "config/cli-settings.example.json": "config/cli-settings.turbo.example.json",
+    },
 }
 LEGACY_RULES_STUB = "<!-- Antigravity 全局规则已迁至 ~/.gemini/AGENTS.md；此兼容文件不再携带规则正文。 -->\n"
 
@@ -83,6 +89,17 @@ def validate_cli_settings(data: dict, name: str) -> None:
             raise ValueError(f"Invalid {name}.{key}: expected boolean")
     if "$schema" in data and not isinstance(data["$schema"], str):
         raise ValueError(f"Invalid {name}.$schema: expected string")
+    if "historySize" in data and (type(data["historySize"]) is not int or data["historySize"] < -1):
+        raise ValueError(f"Invalid {name}.historySize: expected integer >= -1")
+    if "editor" in data and (not isinstance(data["editor"], str) or not data["editor"].strip()):
+        raise ValueError(f"Invalid {name}.editor: expected non-empty string")
+    if "permissions" in data:
+        perms = data["permissions"]
+        if not isinstance(perms, dict) or (set(perms) - {"allow", "ask", "deny"}):
+            raise ValueError(f"Invalid {name}.permissions: expected object with allow/ask/deny")
+        for action, entries in perms.items():
+            if not isinstance(entries, list) or any(not isinstance(item, str) or not item.strip() for item in entries):
+                raise ValueError(f"Invalid {name}.permissions.{action}: expected list of non-empty strings")
     for key in ("statusLine", "title"):
         if key not in data:
             continue
@@ -107,8 +124,9 @@ def read_template(source: str, profile: str) -> dict:
     if not path.is_file():
         raise ValueError(f"Missing template: {source}")
     template, _ = read_object(path)
-    if profile == "turbo" and source in TURBO_TEMPLATES:
-        overlay_source = TURBO_TEMPLATES[source]
+    overlays = PROFILE_TEMPLATES.get(profile, {})
+    if source in overlays:
+        overlay_source = overlays[source]
         overlay_path = REPO / overlay_source
         if not overlay_path.is_file():
             raise ValueError(f"Missing template: {overlay_source}")
@@ -283,7 +301,7 @@ def main() -> None:
     parser.add_argument("--skip-rules", action="store_true", help="保留规则、记忆和知识库")
     parser.add_argument("--skip-memory", action="store_true", help="保留记忆和知识库")
     parser.add_argument("--replace-rules", action="store_true", help="备份后替换 ~/.gemini/AGENTS.md，并迁移旧 config/AGENTS.md")
-    parser.add_argument("--profile", choices=("default", "turbo"), default="default", help="首次安装的默认值；turbo 显式启用宽权限，已有值仍优先")
+    parser.add_argument("--profile", choices=("default", "auto", "turbo"), default="default", help="首次安装的默认值；auto 启用智能沙箱预设，turbo 启用无限制宽权限，已有值仍优先")
     args = parser.parse_args()
     if args.skip_rules and args.replace_rules:
         parser.error("--skip-rules and --replace-rules cannot be combined")

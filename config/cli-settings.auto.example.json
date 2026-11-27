@@ -1,0 +1,12 @@
+{
+  "agentMode": "auto",
+  "allowNonWorkspaceAccess": true,
+  "artifactReviewPolicy": "always-proceed",
+  "editor": "code --wait",
+  "permissions": {
+    "deny": [
+      "read_file(.env)",
+      "write_file(.env)"
+    ]
+  }
+}

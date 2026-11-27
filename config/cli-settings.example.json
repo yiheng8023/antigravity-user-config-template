@@ -1,5 +1,7 @@
 {
   "$schema": "https://antigravity.google/schemas/v1/settings.json",
+  "clearScrollbackOnResize": false,
+  "historySize": 5000,
   "notifications": true,
   "pickerGrouping": "grouped",
   "showFeedbackSurvey": false,

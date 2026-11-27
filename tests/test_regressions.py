@@ -116,6 +116,13 @@ class TemporaryHome(unittest.TestCase):
             {"enableTerminalSandbox": 0},
             {"verbosity": "max"},
             {"trustedWorkspaces": [None]},
+            {"historySize": -2},
+            {"historySize": "5000"},
+            {"historySize": True},
+            {"editor": ""},
+            {"editor": 123},
+            {"permissions": {"block": []}},
+            {"permissions": {"deny": [1]}},
         ]
         for content in cases:
             with self.subTest(content=content):
@@ -128,7 +135,7 @@ class TemporaryHome(unittest.TestCase):
                 target.unlink()
 
     def test_dry_run_and_unknown_arguments_have_zero_writes(self):
-        for flags, expected in [(('--dry-run',), 0), (('--profile', 'turbo', '--dry-run'), 0), (('--profile', 'typo'), 2), (('--typo',), 2)]:
+        for flags, expected in [(('--dry-run',), 0), (('--profile', 'auto', '--dry-run'), 0), (('--profile', 'turbo', '--dry-run'), 0), (('--profile', 'typo'), 2), (('--typo',), 2)]:
             result = self.run_install(*flags)
             self.assertEqual(result.returncode, expected, result.stderr)
             self.assertEqual(self.snapshot(), {})
@@ -145,6 +152,22 @@ class TemporaryHome(unittest.TestCase):
         self.assertNotIn("allowNonWorkspaceAccess", cli)
         self.assertEqual(cli["trustedWorkspaces"], [])
         self.assertNotIn("verbosity", cli)
+
+    def test_auto_profile_is_opt_in_with_sandbox_and_env_deny(self):
+        result = self.run_install("--skip-rules", "--profile", "auto")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        config = json.loads((self.config / "config.json").read_text())
+        cli = json.loads((self.cli / "settings.json").read_text())
+        self.assertEqual(config["userSettings"]["permissionPreset"], "AGENT_PERMISSION_PRESET_AUTO")
+        self.assertTrue(config["userSettings"]["enableTerminalSandbox"])
+        self.assertEqual(cli["agentMode"], "auto")
+        self.assertTrue(cli["allowNonWorkspaceAccess"])
+        self.assertEqual(cli["editor"], "code --wait")
+        self.assertEqual(cli["permissions"]["deny"], ["read_file(.env)", "write_file(.env)"])
+        self.assertNotIn("toolPermission", cli)
+        self.assertNotIn("model", cli)
+        self.assertEqual(cli["trustedWorkspaces"], [])
+        self.assertEqual(config["plugins"], {})
 
     def test_turbo_is_opt_in_without_automatic_plugins_or_trust(self):
         result = self.run_install("--skip-rules", "--profile", "turbo")
@@ -220,6 +243,15 @@ class TemporaryHome(unittest.TestCase):
         matched, different = verify.desktop_cli_comparison(desktop, cli)
         self.assertEqual(set(different), {"toolPermission (Turbo)", "queuedMessages"})
         self.assertNotIn("allowNonWorkspaceAccess", matched)
+
+    def test_desktop_cli_comparison_supports_auto_mode(self):
+        desktop = {"permissionPreset": "AGENT_PERMISSION_PRESET_AUTO"}
+        matched, different = verify.desktop_cli_comparison(desktop, {"agentMode": "auto"})
+        self.assertIn("agentMode (Auto)", matched)
+        self.assertFalse(different)
+        matched, different = verify.desktop_cli_comparison(desktop, {"agentMode": "auto", "toolPermission": "always-proceed"})
+        self.assertIn("agentMode (Auto)", different)
+        self.assertNotIn("agentMode (Auto)", matched)
 
     def test_guidance_detects_embedded_and_upstream_drift(self):
         repo, source = self.home / "repo", self.home / "source"
@@ -548,6 +580,7 @@ class EnhancementTests(unittest.TestCase):
         self.assertEqual(custom_rule.read_text(encoding="utf-8"), "custom user rule\n")
         self.assertEqual(custom_agent.read_text(encoding="utf-8"), "custom user agent\n")
         self.assertTrue((self.config / "rules/windows-shell-safety.md").is_file())
+        self.assertTrue((self.config / "rules/workflow-routing.md").is_file())
         self.assertTrue((self.config / "agents/strict-reviewer.md").is_file())
         self.assertTrue((self.cli / "statusline.js").is_file())
         self.assertTrue((self.cli / "title.js").is_file())

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 新增 `--profile auto` 配置档（`config/config.auto.example.json` 与 `config/cli-settings.auto.example.json`），支持智能沙箱、`agentMode: "auto"`、`editor: "code --wait"` 与 `.env` 拒绝规则，并在基础 CLI 模板补充 `clearScrollbackOnResize: false` 与 `historySize: 5000`。
+- 新增过渡期按需规则 `rules/workflow-routing.md`（免手敲 `/` 自动编排并声明退役条件），并更新 `verify.py` 强制禁止私有桥接规则流入公开模板。
+- 扩展 `install.py`、`verify.py` 与回归测试覆盖 `historySize`、`editor`、`permissions` 校验及 Desktop/CLI `Auto` 模式对照，同时在 `config/README.md` 补充扩展上下文预算原则。
 - 新增模块化按需规则 `rules/`（`verification-and-hygiene.md`、`windows-shell-safety.md`、`git-collaboration-hygiene.md`）与全局自定义子智能体 `agents/`（`fast-scout.md`、`strict-reviewer.md`、`test-verifier.md`）。
 - 新增零依赖跨平台 CLI 脚本 `cli/statusline.js` 与 `cli/title.js`，并在基础 CLI 模板中补充 `pickerGrouping: "grouped"`、`statusLine` 与 `title` 默认入口（用户已有配置仍优先）。
 - 扩展 `scripts/install.py` 与 `scripts/verify.py` 对 `rules/`、`agents/`、`cli/` 及更多官方 CLI 字段（`statusLine`、`title`、`pickerGrouping`、`colorScheme`、`altScreenMode` 等）的安装校验与回归测试覆盖。

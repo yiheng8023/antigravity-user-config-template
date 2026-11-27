@@ -1,0 +1,8 @@
+{
+  "userSettings": {
+    "artifactReviewMode": "ARTIFACT_REVIEW_MODE_TURBO",
+    "enableTerminalSandbox": true,
+    "permissionPreset": "AGENT_PERMISSION_PRESET_AUTO",
+    "queuedMessageDeliveryStrategy": "MESSAGE_DELIVERY_STRATEGY_WHEN_IDLE"
+  }
+}

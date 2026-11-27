@@ -6,18 +6,19 @@ CLI 1.5.12. Compatibility depends on the installed client and account.
 于 2026-11-19 对照官方文档检查本机 Desktop 2.33.0 和 CLI 1.5.12。
 具体功能取决于已安装客户端和账号。
 
-| Choice / 选项 | Default install / 默认安装 | `--profile turbo` |
-| --- | --- | --- |
-| Permissions / 权限 | Leave unset; use host defaults / 不写入，沿用宿主默认值 | Fill missing unrestricted settings / 为缺失设置补充宽权限 |
-| CLI edits / CLI 文件编辑 | Host default / 宿主默认 | `accept-edits` |
-| Workspace trust / 目录信任 | Empty on a fresh install / 首装为空 | Empty on a fresh install / 首装为空 |
-| Plugins / 插件 | No bundled enablement / 不批量启用 | No bundled enablement / 不批量启用 |
-| Remote Control / 远程控制 | Leave to host and user / 由宿主和用户管理 | Leave to host and user / 由宿主和用户管理 |
-| Existing values / 已有设置 | Preserve / 保留 | Preserve / 保留 |
+| Choice / 选项 | Default install / 默认安装 | `--profile auto` (Recommended / 推荐) | `--profile turbo` |
+| --- | --- | --- | --- |
+| Permissions / 权限 | Leave unset; use host defaults / 不写入，沿用宿主默认值 | `AGENT_PERMISSION_PRESET_AUTO` + sandbox (`enableTerminalSandbox: true`) + `.env` `permissions.deny` | Fill missing unrestricted settings / 为缺失设置补充宽权限 |
+| CLI edits / CLI 文件编辑 | Host default / 宿主默认 | `agentMode: "auto"` + `editor: "code --wait"` | `accept-edits` |
+| Workspace trust / 目录信任 | Empty on a fresh install / 首装为空 | Empty on a fresh install / 首装为空 | Empty on a fresh install / 首装为空 |
+| Plugins / 插件 | No bundled enablement / 不批量启用 | No bundled enablement / 不批量启用 | No bundled enablement / 不批量启用 |
+| Remote Control / 远程控制 | Leave to host and user / 由宿主和用户管理 | Leave to host and user / 由宿主和用户管理 | Leave to host and user / 由宿主和用户管理 |
+| Existing values / 已有设置 | Preserve / 保留 | Preserve / 保留 | Preserve / 保留 |
 
 ```sh
 python -B scripts/install.py --dry-run
 python -B scripts/install.py --skip-rules
+python -B scripts/install.py --profile auto --dry-run
 python -B scripts/install.py --profile turbo --dry-run
 ```
 
@@ -132,9 +133,15 @@ settings after an upgrade.
 
 ## Modular rules, custom subagents & CLI scripts / 模块化规则、子智能体与 CLI 脚本
 
-- **Modular rules (`rules/*.md`)**: Uses YAML `trigger: model_decision` for progressive loading instead of inflating always-on `AGENTS.md` context. Each rule stays well below the 24,000-byte per-file ceiling.
+- **Modular rules (`rules/*.md`)**: Uses YAML `trigger: model_decision` for progressive loading instead of inflating always-on `AGENTS.md` context. Includes `workflow-routing.md` for slash-command-free orchestration, with an explicit retirement notice once a host-level capability coordinator takes over.
 - **Custom subagents (`agents/*.md`)**: Defines focused `fast-scout`, `strict-reviewer`, and `test-verifier` roles following official frontmatter defaults without brittle tool-name allowlists.
-- **CLI status line & title (`cli/statusline.js`, `cli/title.js`)**: Zero-dependency Node.js scripts enabled in `cli-settings.example.json` alongside `"pickerGrouping": "grouped"`. Existing user settings always take precedence during merge.
+- **CLI status line & title (`cli/statusline.js`, `cli/title.js`)**: Zero-dependency Node.js scripts enabled in `cli-settings.example.json` alongside `"pickerGrouping": "grouped"`, `"historySize": 5000`, and `"clearScrollbackOnResize": false`. Existing user settings always take precedence during merge.
+- **Context-budget hygiene for extensions**: Keep only complementary, actively used plugins and lazy-loaded MCP servers enabled permanently; avoid installing duplicate marketplace plugins for services already configured as MCP servers or redundant browser drivers alongside built-in browser tools.
+
+- **模块化规则 (`rules/*.md`)**：通过 YAML `trigger: model_decision` 实现按需渐进加载，避免将细则全部塞进常驻 `AGENTS.md` 占用上下文预算。其中 `workflow-routing.md` 提供免手敲 `/` 自动调度，并声明了在宿主动态编排插件接管后的明确退役条件。
+- **全局自定义子智能体 (`agents/*.md`)**：预置只读侦察、独立审查与回归验收三类专精角色，遵循官方 frontmatter 规范。
+- **CLI 状态栏与动态标题 (`cli/statusline.js`, `cli/title.js`)**：零依赖跨平台 Node.js 脚本，在 `cli-settings.example.json` 中配合 `"pickerGrouping": "grouped"`、`"historySize": 5000` 与 `"clearScrollbackOnResize": false`；合并时用户本机已有配置始终优先。
+- **扩展生态与上下文预算原则**：常驻仅保留职责互补、低开销的插件与懒加载 MCP 服务，避免在已有 MCP（如文档/浏览器服务）的同时重复安装同功能市场插件，从而控制每轮上下文开销。
 - **No synchronous `Stop` git-push Hook**: Antigravity executes `command` Hooks synchronously on the agent loop (30s timeout). Running network `git push` inside `Stop` would stall or fail turns offline, so memory/knowledge backups remain explicit via `scripts/memory.py --backup` and `scripts/knowledge.py --backup`.
 
 - **模块化规则 (`rules/*.md`)**：通过 YAML `trigger: model_decision` 实现按需渐进加载，避免将细则全部塞进常驻 `AGENTS.md` 占用上下文预算。

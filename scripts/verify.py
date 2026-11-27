@@ -28,6 +28,7 @@ EXPECTED_BASE = [
     "rules/verification-and-hygiene.md",
     "rules/windows-shell-safety.md",
     "rules/git-collaboration-hygiene.md",
+    "rules/workflow-routing.md",
     "agents/fast-scout.md",
     "agents/strict-reviewer.md",
     "agents/test-verifier.md",
@@ -41,6 +42,8 @@ EXPECTED_BASE = [
     "config/config.example.json",
     "config/mcp_config.example.json",
     "config/cli-settings.example.json",
+    "config/config.auto.example.json",
+    "config/cli-settings.auto.example.json",
     "config/config.turbo.example.json",
     "config/cli-settings.turbo.example.json",
     "config/README.md",
@@ -97,6 +100,8 @@ JSON_FILES = [
     "config/config.example.json",
     "config/mcp_config.example.json",
     "config/cli-settings.example.json",
+    "config/config.auto.example.json",
+    "config/cli-settings.auto.example.json",
     "config/config.turbo.example.json",
     "config/cli-settings.turbo.example.json",
 ]
@@ -105,6 +110,8 @@ JSON_SECTIONS = {
     "config/config.example.json": {"plugins": dict, "userSettings": dict},
     "config/mcp_config.example.json": {"mcpServers": dict},
     "config/cli-settings.example.json": {"trustedWorkspaces": list},
+    "config/config.auto.example.json": {"plugins": dict, "userSettings": dict},
+    "config/cli-settings.auto.example.json": {"trustedWorkspaces": list},
     "config/config.turbo.example.json": {"plugins": dict, "userSettings": dict},
     "config/cli-settings.turbo.example.json": {"trustedWorkspaces": list},
 }
@@ -151,6 +158,10 @@ def main() -> None:
             if phrase not in zh:
                 errs.append(f"Template README.zh-CN.md missing phrase: {phrase}")
 
+        # Ensure no private bridge rules leaked into template
+        if (REPO / "rules" / "explicit-skills-bridge.md").exists():
+            errs.append("Template repository must NOT contain private rule: rules/explicit-skills-bridge.md")
+
         # Ensure no personal memory files leaked into template
         mem_dir = REPO / "memory"
         if mem_dir.exists():
@@ -194,6 +205,8 @@ def main() -> None:
                 pass
     else:
         # Private repo checks
+        if not (REPO / "rules" / "explicit-skills-bridge.md").exists():
+            errs.append("missing: rules/explicit-skills-bridge.md")
         if not (REPO / "memory" / "MEMORY.md").exists():
             errs.append("missing: memory/MEMORY.md")
         else:
@@ -466,8 +479,12 @@ def desktop_cli_comparison(settings: dict, cli: dict) -> tuple[list[str], list[s
         "AGENT_PERMISSION_PRESET_TURBO", "AGENT_PERMISSION_PRESET_DEFAULT",
         "AGENT_PERMISSION_PRESET_AUTO", "AGENT_PERMISSION_PRESET_REQUEST_REVIEW",
     ):
-        pairs.append(("toolPermission (Turbo)", preset == "AGENT_PERMISSION_PRESET_TURBO",
-                      cli.get("toolPermission") == "always-proceed"))
+        if preset == "AGENT_PERMISSION_PRESET_AUTO":
+            cli_auto = cli.get("agentMode", "auto") == "auto" and cli.get("toolPermission") not in ("always-proceed", "strict")
+            pairs.append(("agentMode (Auto)", True, cli_auto))
+        else:
+            pairs.append(("toolPermission (Turbo)", preset == "AGENT_PERMISSION_PRESET_TURBO",
+                          cli.get("toolPermission") == "always-proceed"))
 
     workspace_policy = settings.get("nonWorkspaceFileAccessPolicy")
     access = settings.get("allowAgentAccessNonWorkspaceFiles")
