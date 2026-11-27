@@ -111,6 +111,7 @@ class TemporaryHome(unittest.TestCase):
             {"toolPermission": "automatic"},
             {"agentMode": "default"},
             {"artifactReviewPolicy": []},
+            {"queuedMessages": "when-idle"},
             {"allowNonWorkspaceAccess": "false"},
             {"enableTerminalSandbox": 0},
             {"verbosity": "max"},
@@ -143,7 +144,7 @@ class TemporaryHome(unittest.TestCase):
         self.assertNotIn("toolPermission", cli)
         self.assertNotIn("allowNonWorkspaceAccess", cli)
         self.assertEqual(cli["trustedWorkspaces"], [])
-        self.assertEqual(cli["verbosity"], "medium")
+        self.assertNotIn("verbosity", cli)
 
     def test_turbo_is_opt_in_without_automatic_plugins_or_trust(self):
         result = self.run_install("--skip-rules", "--profile", "turbo")
@@ -191,6 +192,35 @@ class TemporaryHome(unittest.TestCase):
         self.assertEqual(json.dumps([config, cli]), before)
         self.assertEqual(verify.configuration_notes({}, {"trustedWorkspaces": [str(self.home / "project")]}, self.home), [])
 
+    def test_desktop_cli_comparison_respects_defaults_and_distinct_policies(self):
+        desktop = {
+            "permissionPreset": "AGENT_PERMISSION_PRESET_TURBO",
+            "nonWorkspaceFileAccessPolicy": "AGENT_SETTING_POLICY_ALLOW",
+            "allowAgentAccessNonWorkspaceFiles": True,
+            "artifactReviewMode": "ARTIFACT_REVIEW_MODE_TURBO",
+            "queuedMessageDeliveryStrategy": "MESSAGE_DELIVERY_STRATEGY_WHEN_IDLE",
+            "enableNotificationsForSpecialEvents": True,
+            "useAiCredits": False,
+        }
+        cli = {
+            "toolPermission": "always-proceed",
+            "allowNonWorkspaceAccess": True,
+            "artifactReviewPolicy": "always-proceed",
+            "notifications": True,
+        }
+        matched, different = verify.desktop_cli_comparison(desktop, cli)
+        self.assertEqual(set(matched), {
+            "toolPermission (Turbo)", "allowNonWorkspaceAccess", "artifactReviewPolicy",
+            "queuedMessages", "notifications", "useG1Credits",
+        })
+        self.assertFalse(different)
+
+        cli.update(toolPermission="strict", queuedMessages="send-immediately")
+        desktop["nonWorkspaceFileAccessPolicy"] = "AGENT_SETTING_POLICY_ASK"
+        matched, different = verify.desktop_cli_comparison(desktop, cli)
+        self.assertEqual(set(different), {"toolPermission (Turbo)", "queuedMessages"})
+        self.assertNotIn("allowNonWorkspaceAccess", matched)
+
     def test_guidance_detects_embedded_and_upstream_drift(self):
         repo, source = self.home / "repo", self.home / "source"
         body = "# AI guidance\n\nUse evidence and preserve authority.\n"
@@ -230,12 +260,13 @@ class TemporaryHome(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.snapshot(), before)
 
-    def test_install_does_not_readd_host_omitted_credit_default(self):
+    def test_install_does_not_readd_host_omitted_defaults(self):
         result = self.run_install("--skip-rules")
         self.assertEqual(result.returncode, 0, result.stderr)
         target = self.cli / "settings.json"
         normalized = json.loads(target.read_text())
         normalized.pop("useG1Credits", None)
+        normalized.pop("verbosity", None)
         self.write(target, normalized)
         before = self.snapshot()
         result = self.run_install("--skip-rules")
@@ -487,6 +518,108 @@ class GuardTests(unittest.TestCase):
         result = self.decision(json.dumps({"cmd": f"git reset --hard {marker}"}))
         self.assertEqual(result["decision"], "force_ask")
         self.assertNotIn(marker, json.dumps(result))
+
+
+class EnhancementTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="antigravity-enh-")
+        self.addCleanup(self.temp.cleanup)
+        self.home = Path(self.temp.name)
+        self.config = self.home / ".gemini/config"
+        self.cli = self.home / ".gemini/antigravity-cli"
+
+    def run_install(self, *args):
+        env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home))
+        return subprocess.run(
+            [sys.executable, "-B", str(REPO / "scripts/install.py"), *args],
+            env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+
+    def test_rules_agents_and_cli_scripts_install_and_preserve_custom(self):
+        custom_rule = self.config / "rules/verification-and-hygiene.md"
+        custom_rule.parent.mkdir(parents=True)
+        custom_rule.write_text("custom user rule\n", encoding="utf-8")
+        custom_agent = self.config / "agents/fast-scout.md"
+        custom_agent.parent.mkdir(parents=True)
+        custom_agent.write_text("custom user agent\n", encoding="utf-8")
+
+        result = self.run_install("--skip-memory")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(custom_rule.read_text(encoding="utf-8"), "custom user rule\n")
+        self.assertEqual(custom_agent.read_text(encoding="utf-8"), "custom user agent\n")
+        self.assertTrue((self.config / "rules/windows-shell-safety.md").is_file())
+        self.assertTrue((self.config / "agents/strict-reviewer.md").is_file())
+        self.assertTrue((self.cli / "statusline.js").is_file())
+        self.assertTrue((self.cli / "title.js").is_file())
+        self.assertFalse((self.cli / "README.md").exists())
+
+        cli_cfg = json.loads((self.cli / "settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(cli_cfg.get("pickerGrouping"), "grouped")
+        self.assertIn((self.cli / "statusline.js").as_posix(), cli_cfg["statusLine"]["command"])
+        self.assertIn((self.cli / "title.js").as_posix(), cli_cfg["title"]["command"])
+
+    def test_skip_rules_skips_modular_rules_but_keeps_cli_scripts(self):
+        result = self.run_install("--skip-rules")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.config / "rules").exists())
+        self.assertTrue((self.cli / "statusline.js").is_file())
+        self.assertTrue((self.cli / "title.js").is_file())
+
+    def test_invalid_statusline_or_title_causes_zero_writes(self):
+        for bad in ({"statusLine": True}, {"title": False}, {"statusLine": {"command": ""}}, {"statusLine": {"padding": -1}}):
+            with self.subTest(bad=bad):
+                target = self.cli / "settings.json"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(json.dumps(bad), encoding="utf-8")
+                before = target.read_bytes()
+                res = self.run_install("--skip-rules")
+                self.assertNotEqual(res.returncode, 0)
+                self.assertEqual(target.read_bytes(), before)
+                target.unlink()
+
+    def test_statusline_and_title_scripts_behavior(self):
+        rich = json.dumps({
+            "agent_state": "working",
+            "model": {"display_name": "Gemini 4 Neon", "effort": "high"},
+            "context_window": {"used_percentage": 85.4},
+            "exceeds_200k_tokens": True,
+            "workspace": {"current_dir": "C:/Projects/demo-app"},
+            "vcs": {"type": "git"},
+            "cycle_mode": "auto",
+            "subagents": [{"name": "fast-scout", "status": "running"}],
+            "task_count": 2,
+            "sandbox": {"enabled": True},
+            "terminal_width": 120,
+        })
+        narrow = json.dumps({
+            "agent_state": "idle",
+            "model": {"display_name": "Gemini 4 Hydrogen"},
+            "context_window": {"used_percentage": 12.0},
+            "terminal_width": 70,
+        })
+        for script_rel in ("cli/statusline.js", "cli/title.js"):
+            for payload in (rich, narrow, "", "{broken"):
+                res = subprocess.run(["node", str(REPO / script_rel)], input=payload, capture_output=True, text=True, encoding="utf-8")
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertTrue(res.stdout.strip())
+                if script_rel == "cli/title.js":
+                    self.assertNotIn("\x1b", res.stdout)
+                    self.assertEqual(len(res.stdout.strip().splitlines()), 1)
+                    self.assertLessEqual(len(res.stdout.strip()), 80)
+
+    def test_rules_and_agents_validators_catch_malformed_frontmatter(self):
+        rules_dir = self.home / "rules"
+        rules_dir.mkdir()
+        (rules_dir / "bad_no_fm.md").write_text("# No frontmatter\n", encoding="utf-8")
+        (rules_dir / "bad_trigger.md").write_text("---\ntrigger: modelDecision\ndescription: x\n---\n", encoding="utf-8")
+        (rules_dir / "bad_glob.md").write_text("---\ntrigger: glob\n---\n", encoding="utf-8")
+        errs = verify.validate_rules_dir(rules_dir)
+        self.assertEqual(len(errs), 3)
+
+        agents_dir = self.home / "agents"
+        agents_dir.mkdir()
+        (agents_dir / "bad_agent.md").write_text("---\nname: only-name\n---\n", encoding="utf-8")
+        self.assertEqual(len(verify.validate_agents_dir(agents_dir)), 1)
 
 
 if __name__ == "__main__":

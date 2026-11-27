@@ -37,11 +37,14 @@ The template may be public. Your real configuration repository should remain pri
 ## What This Repository Provides
 
 - `AGENTS.md`: portable global rules (`~/.gemini/AGENTS.md`)
+- `rules/`: modular on-demand rules (`~/.gemini/config/rules/*.md`)
+- `agents/`: global custom subagents (`~/.gemini/config/agents/*.md`)
+- `cli/`: cross-platform `statusline.js` and `title.js` scripts for `agy` CLI
 - `hooks.json` & `hooks/git-guard.js`: `PreToolUse` safety guardrail for terminal git commands
 - `memory/README.md` & `knowledge/README.md`: placeholders for progressive-disclosure global memory (`~/.gemini/config/memory/`) and UI knowledge items (`~/.gemini/antigravity/knowledge/`)
 - `config/config.example.json`: portable display preferences; permissions remain host-controlled
 - `config/mcp_config.example.json`: sanitized `~/.gemini/config/mcp_config.json` template
-- `config/cli-settings.example.json`: portable CLI preferences with no pre-trusted directories
+- `config/cli-settings.example.json`: portable CLI preferences (grouped picker and `statusLine`/`title` scripts) with no pre-trusted directories
 - `scripts/install.py`, `scripts/verify.py`, `scripts/clean.py`, `scripts/memory.py`, `scripts/knowledge.py`: cross-platform installer (`--dry-run`, `--skip-rules`, `--skip-memory`), zero-leftover artifact & secret-scanning verifier, stale crash-log cleaner (`--runtime`), and memory/knowledge sync tools
 
 ## Installation behavior and verification

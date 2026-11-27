@@ -21,13 +21,25 @@ REPO = Path(__file__).resolve().parent.parent
 
 CLI_ENUMS = {
     "agentMode": ("", "accept-edits", "auto", "plan"),
-    "toolPermission": ("request-review", "proceed-in-sandbox", "always-proceed", "strict"),
+    "altScreenMode": ("default", "always", "never"),
     "artifactReviewPolicy": ("asks-for-review", "agent-decides", "always-proceed"),
+    "colorScheme": (
+        "light", "solarized light", "colorblind-friendly light",
+        "dark", "solarized dark", "colorblind-friendly dark",
+        "tokyo night", "terminal",
+    ),
+    "editorMode": ("default", "vim"),
+    "pickerGrouping": ("none", "grouped"),
+    "queuedMessages": ("queue", "send-immediately"),
+    "runningLightSpeed": ("fast", "medium", "slow", "off"),
+    "toolPermission": ("request-review", "proceed-in-sandbox", "always-proceed", "strict"),
     "verbosity": ("high", "medium", "low"),
 }
 CLI_BOOLEANS = (
-    "allowNonWorkspaceAccess", "enableTerminalSandbox", "notifications",
-    "showFeedbackSurvey", "showTips", "useG1Credits",
+    "allowNonWorkspaceAccess", "clearScrollbackOnResize", "copyOnSelect",
+    "disableSlashCommands", "enableTerminalSandbox", "hideActiveItems",
+    "notifications", "showFeedbackSurvey", "showTips", "useG1Credits",
+    "useTerminalCursor", "vimInsertFirst",
 )
 TURBO_TEMPLATES = {
     "config/config.example.json": "config/config.turbo.example.json",
@@ -71,6 +83,23 @@ def validate_cli_settings(data: dict, name: str) -> None:
             raise ValueError(f"Invalid {name}.{key}: expected boolean")
     if "$schema" in data and not isinstance(data["$schema"], str):
         raise ValueError(f"Invalid {name}.$schema: expected string")
+    for key in ("statusLine", "title"):
+        if key not in data:
+            continue
+        block = data[key]
+        if not isinstance(block, dict):
+            raise ValueError(f"Invalid {name}.{key}: expected object")
+        if "type" in block and block["type"] != "command":
+            raise ValueError(f"Invalid {name}.{key}.type: expected 'command'")
+        if "command" in block and (not isinstance(block["command"], str) or not block["command"].strip()):
+            raise ValueError(f"Invalid {name}.{key}.command: expected non-empty string")
+        if "enabled" in block and not isinstance(block["enabled"], bool):
+            raise ValueError(f"Invalid {name}.{key}.enabled: expected boolean")
+        if key == "statusLine":
+            if "padding" in block and (type(block["padding"]) is not int or block["padding"] < 0):
+                raise ValueError(f"Invalid {name}.{key}.padding: expected non-negative integer")
+            if "stack_with_default" in block and not isinstance(block["stack_with_default"], bool):
+                raise ValueError(f"Invalid {name}.{key}.stack_with_default: expected boolean")
 
 
 def read_template(source: str, profile: str) -> dict:
@@ -239,6 +268,11 @@ def merge_cli(template: dict, existing: dict, home: Path) -> dict:
     projects = Path("C:/Projects") if platform.system() == "Windows" and Path("C:/Projects").exists() else home / "Projects"
     result = copy.deepcopy(template)
     result["trustedWorkspaces"] = [w.replace("__PROJECTS_DIR__", str(projects)).replace("__USER_HOME__", str(home)) for w in template.get("trustedWorkspaces", [])]
+    cli_dir_posix = (home / ".gemini/antigravity-cli").as_posix()
+    for section_key in ("statusLine", "title"):
+        block = result.get(section_key)
+        if isinstance(block, dict) and isinstance(block.get("command"), str):
+            block["command"] = block["command"].replace("__CLI_DIR__", cli_dir_posix)
     result.update(copy.deepcopy(existing))
     return result
 
@@ -292,6 +326,12 @@ def main() -> None:
         # 所有 JSON 预检通过后才复制或写入，避免损坏配置引发半途覆盖。
         if not args.skip_rules:
             install_rules(home, args.dry_run, args.replace_rules)
+            if (REPO / "rules").is_dir():
+                copy_dir(REPO / "rules", config_dir / "rules", args.dry_run, preserve=True)
+        if (REPO / "agents").is_dir():
+            copy_dir(REPO / "agents", config_dir / "agents", args.dry_run, preserve=True)
+        if (REPO / "cli").is_dir():
+            copy_dir(REPO / "cli", cli_dir, args.dry_run)
         copy_dir(REPO / "hooks", config_dir / "hooks", args.dry_run)
         if not (args.skip_rules or args.skip_memory):
             copy_dir(REPO / "memory", config_dir / "memory", args.dry_run, preserve=True)

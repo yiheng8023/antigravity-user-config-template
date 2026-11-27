@@ -1,11 +1,10 @@
 # Configuration choices / 配置取舍
 
-Checked against the official documentation on 2026-11-14. Local validation used
-Antigravity Desktop 2.32.1 and CLI 1.5.9; this is an observed baseline, not a minimum
-version requirement or proof of every client feature.
+Configuration reference checked on 2026-11-19 with local Desktop 2.33.0 and
+CLI 1.5.12. Compatibility depends on the installed client and account.
 
-于 2026-11-14 核对官方文档；本机检查基线为 Antigravity Desktop 2.32.1、CLI 1.5.9。
-该基线不是最低版本要求，也不代表全部客户端功能已验收。
+于 2026-11-19 对照官方文档检查本机 Desktop 2.33.0 和 CLI 1.5.12。
+具体功能取决于已安装客户端和账号。
 
 | Choice / 选项 | Default install / 默认安装 | `--profile turbo` |
 | --- | --- | --- |
@@ -43,10 +42,13 @@ Host migration flags, empty permission-grant snapshots and machine hostnames are
 not portable preferences. Bundled templates omit them; the installer preserves
 existing host-owned state. CLI `verbosity` controls display detail, not reasoning
 effort; the default is `medium`, and an existing `high` remains unchanged.
+The CLI can omit default-valued settings when it saves the file. The installer
+also leaves verbosity unset when there is no saved preference.
 
 宿主迁移标记、空权限授权快照和机器主机名不是可移植偏好，模板不再携带；
 安装器保留本机已有状态。CLI `verbosity` 控制显示细节，不是推理强度；默认
 使用 `medium`，已有的 `high` 保留。
+CLI 保存配置时会省略默认值，安装器也沿用宿主的默认显示详细度。
 
 `verify.py --live` reports configuration tradeoffs without changing them. Its
 checks validate files and exercise the installed hook directly; they do not prove
@@ -102,3 +104,47 @@ App、CLI、独立 IDE 与 IDE 扩展共同使用 `~/.gemini/AGENTS.md`。首次
 账号状态或运行会话完全共享；扩展应在本机原生宿主中新会话验收。
 
 [Official rules locations / 官方规则路径](https://antigravity.google/docs/rules)
+
+## Desktop and CLI preferences / 桌面与终端体验
+
+CLI `verbosity: medium` groups activity into summaries, similar to the Desktop
+activity view. It controls presentation. Model selection and reasoning effort
+depend on the active client and account catalog.
+
+CLI 的 `verbosity: medium` 会像 Desktop 的活动视图一样分组显示，命令和回应仍可见。
+模型选择与推理强度以当前客户端及账号提供的选项为准。
+
+`verify.py --live` compares the configured Turbo baseline, explicit allow or
+deny for outside-workspace access, supported artifact review settings,
+queue-while-busy behavior, notifications and AI credits. It reports the
+settings that agree or differ. Terminal bell behavior, project overrides,
+fine-grained permissions and account policies have their own host controls.
+Since CLI 1.5.7, an unset startup mode can select Auto when supported. The
+ordinary installer keeps the host's default and the explicit Turbo profile
+uses `accept-edits`. Use the client's local configuration view to check effective
+settings after an upgrade.
+
+`verify.py --live` 比较可映射的 Turbo 基线、明确允许或禁止访问工作区外文件、
+产物审阅、忙时排队、通知和 AI 额度偏好。终端铃声、项目覆盖、细粒度权限与账号
+策略由各自宿主控制。CLI 从 1.5.7 起，在满足条件时可为未指定模式的会话选择 Auto。
+普通安装沿用宿主默认值，显式 Turbo 档使用 `accept-edits`。升级后可通过客户端
+的本地配置视图中读回实际设置。
+
+## Modular rules, custom subagents & CLI scripts / 模块化规则、子智能体与 CLI 脚本
+
+- **Modular rules (`rules/*.md`)**: Uses YAML `trigger: model_decision` for progressive loading instead of inflating always-on `AGENTS.md` context. Each rule stays well below the 24,000-byte per-file ceiling.
+- **Custom subagents (`agents/*.md`)**: Defines focused `fast-scout`, `strict-reviewer`, and `test-verifier` roles following official frontmatter defaults without brittle tool-name allowlists.
+- **CLI status line & title (`cli/statusline.js`, `cli/title.js`)**: Zero-dependency Node.js scripts enabled in `cli-settings.example.json` alongside `"pickerGrouping": "grouped"`. Existing user settings always take precedence during merge.
+- **No synchronous `Stop` git-push Hook**: Antigravity executes `command` Hooks synchronously on the agent loop (30s timeout). Running network `git push` inside `Stop` would stall or fail turns offline, so memory/knowledge backups remain explicit via `scripts/memory.py --backup` and `scripts/knowledge.py --backup`.
+
+- **模块化规则 (`rules/*.md`)**：通过 YAML `trigger: model_decision` 实现按需渐进加载，避免将细则全部塞进常驻 `AGENTS.md` 占用上下文预算。
+- **全局自定义子智能体 (`agents/*.md`)**：预置只读侦察、独立审查与回归验收三类专精角色，遵循官方 frontmatter 规范。
+- **CLI 状态栏与动态标题 (`cli/statusline.js`, `cli/title.js`)**：零依赖跨平台 Node.js 脚本，配合 `"pickerGrouping": "grouped"` 提升多工作区终端体验；合并时用户本机已有配置始终优先。
+- **刻意不在同步 `Stop` Hook 中自动联网 `git push`**：Antigravity 的命令型 Hook 同步阻塞主循环，网络波动会直接卡住每轮收尾，因此记忆与知识库同步继续走显式 `memory.py --backup` 与密钥扫描校验。
+
+- [Desktop and CLI release notes / 版本记录](https://antigravity.google/docs/changelog)
+- [CLI settings / CLI 设置](https://antigravity.google/docs/settings?tab=cli)
+- [Status line / 状态栏脚本](https://antigravity.google/docs/cli/statusline)
+- [Modular rules / 模块化规则](https://antigravity.google/docs/rules)
+- [Custom subagents / 自定义子智能体](https://antigravity.google/docs/subagents)
+- [Permission policies / 权限策略](https://antigravity.google/docs/permissions)

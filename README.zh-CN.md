@@ -22,7 +22,7 @@
 
 ```text
 antigravity-user-config-template
-  -> 提供公开安全结构、占位符、dry-run 安装预览与自动化校验
+  -> 提供公开安全结构（AGENTS.md / rules / agents / cli / hooks）、占位符、dry-run 安装预览与自动化校验
 
 private antigravity-user-config
   -> 承载真实 Antigravity 全局规则、钩子、渐进式全局记忆、知识库与备份

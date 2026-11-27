@@ -25,6 +25,15 @@ def is_template_repo() -> bool:
 
 EXPECTED_BASE = [
     "AGENTS.md",
+    "rules/verification-and-hygiene.md",
+    "rules/windows-shell-safety.md",
+    "rules/git-collaboration-hygiene.md",
+    "agents/fast-scout.md",
+    "agents/strict-reviewer.md",
+    "agents/test-verifier.md",
+    "cli/statusline.js",
+    "cli/title.js",
+    "cli/README.md",
     "hooks.json",
     "hooks/git-guard.js",
     "hooks/README.md",
@@ -259,6 +268,12 @@ def main() -> None:
         except FileNotFoundError:
             errs.append("Node.js is required to validate hooks/git-guard.js")
 
+    if (REPO / "rules").is_dir():
+        errs.extend(validate_rules_dir(REPO / "rules", "rules"))
+    if (REPO / "agents").is_dir():
+        errs.extend(validate_agents_dir(REPO / "agents", "agents"))
+    errs.extend(validate_cli_scripts(REPO))
+
     # Secret scanning
     for f in REPO.rglob("*"):
         if f.is_dir() or ".git" in f.parts or "__pycache__" in f.parts or f.suffix.lower() in SKIP_SUFFIX:
@@ -281,6 +296,107 @@ def main() -> None:
             print("  - " + e)
         sys.exit(1)
     print(f"Validation passed ({'template' if template_mode else 'private'} mode).")
+
+
+def parse_frontmatter(text: str) -> dict[str, str] | None:
+    """解析 Markdown 文件开头的 YAML frontmatter 顶层键值。"""
+    normalized = text.lstrip("\ufeff").replace("\r\n", "\n")
+    if not normalized.startswith("---\n"):
+        return None
+    end = normalized.find("\n---\n", 4)
+    if end < 0:
+        if normalized.rstrip().endswith("\n---"):
+            end = normalized.rstrip().rfind("\n---")
+        else:
+            return None
+    fields: dict[str, str] = {}
+    for line in normalized[4:end].splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or ":" not in stripped:
+            continue
+        key, value = stripped.split(":", 1)
+        val = value.strip()
+        if len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
+            val = val[1:-1]
+        fields[key.strip()] = val
+    return fields
+
+
+def validate_rules_dir(rules_dir: Path, label: str = "rules") -> list[str]:
+    errs = []
+    valid_triggers = {"always_on", "model_decision", "glob", "manual"}
+    for path in sorted(rules_dir.glob("*.md")):
+        if path.name == "README.md":
+            continue
+        raw = path.read_bytes()
+        if len(raw) > 24000:
+            errs.append(f"{label}/{path.name}: exceeds 24,000 byte per-file limit")
+        fm = parse_frontmatter(raw.decode("utf-8", errors="replace"))
+        if not fm:
+            errs.append(f"{label}/{path.name}: missing YAML frontmatter")
+            continue
+        trigger = fm.get("trigger", "")
+        if trigger not in valid_triggers:
+            errs.append(f"{label}/{path.name}: invalid trigger '{trigger}'")
+            continue
+        if trigger == "model_decision" and not fm.get("description"):
+            errs.append(f"{label}/{path.name}: model_decision trigger requires non-empty description")
+        if trigger == "glob" and not (fm.get("globs") or fm.get("glob")):
+            errs.append(f"{label}/{path.name}: glob trigger requires globs/glob pattern")
+    return errs
+
+
+def validate_agents_dir(agents_dir: Path, label: str = "agents") -> list[str]:
+    errs = []
+    for entry in sorted(agents_dir.iterdir()):
+        if entry.is_file() and entry.suffix == ".md" and entry.name != "README.md":
+            target = entry
+            name = entry.name
+        elif entry.is_dir() and (entry / "agent.md").is_file():
+            target = entry / "agent.md"
+            name = f"{entry.name}/agent.md"
+        else:
+            continue
+        fm = parse_frontmatter(target.read_text(encoding="utf-8", errors="replace"))
+        if not fm or not fm.get("name") or not fm.get("description"):
+            errs.append(f"{label}/{name}: requires YAML frontmatter with non-empty name and description")
+    return errs
+
+
+def validate_cli_scripts(repo: Path) -> list[str]:
+    errs = []
+    sample = json.dumps({
+        "agent_state": "working",
+        "model": {"display_name": "Gemini 4 Neon", "effort": "high"},
+        "context_window": {"used_percentage": 42.5},
+        "exceeds_200k_tokens": False,
+        "workspace": {"current_dir": "/tmp/测试项目"},
+        "vcs": {"type": "git"},
+        "cycle_mode": "auto",
+        "subagents": [{"name": "fast-scout", "status": "running"}],
+        "task_count": 1,
+        "terminal_width": 120,
+    }, ensure_ascii=False)
+    for rel in ("cli/statusline.js", "cli/title.js"):
+        script = repo / rel
+        if not script.exists():
+            continue
+        try:
+            chk = subprocess.run(["node", "--check", str(script)], capture_output=True, text=True)
+            if chk.returncode != 0:
+                errs.append(f"JavaScript syntax error in {rel}: {chk.stderr.strip()}")
+                continue
+            for case_name, payload in (("sample", sample), ("empty", ""), ("invalid", "{broken")):
+                res = subprocess.run(["node", str(script)], input=payload, capture_output=True, text=True, encoding="utf-8", timeout=5)
+                if res.returncode != 0 or not res.stdout.strip():
+                    errs.append(f"{rel} ({case_name}) must exit 0 with non-empty output")
+                if rel == "cli/title.js" and case_name == "sample":
+                    out = res.stdout.rstrip("\r\n")
+                    if "\x1b" in out or "\n" in out or len(out) > 80:
+                        errs.append(f"{rel} output must be single-line plain text <= 80 chars without ANSI escapes")
+        except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+            errs.append(f"Failed validating {rel}: {exc}")
+    return errs
 
 
 def verify_guidance(repo: Path, source_root: Path | None = None, rules_path: Path | None = None) -> list[str]:
@@ -334,6 +450,47 @@ def configuration_notes(config: dict, cli: dict, home: Path) -> list[str]:
     return notes
 
 
+def desktop_cli_comparison(settings: dict, cli: dict) -> tuple[list[str], list[str]]:
+    """比较可映射的全局偏好。项目覆盖、会话执行模式和账户策略另外生效。"""
+    pairs = []
+    for desktop_key, cli_key in (
+        ("enableNotificationsForSpecialEvents", "notifications"),
+        ("useAiCredits", "useG1Credits"),
+    ):
+        value = settings.get(desktop_key)
+        if isinstance(value, bool):
+            pairs.append((cli_key, value, cli.get(cli_key, False)))
+
+    preset = settings.get("permissionPreset")
+    if preset in (
+        "AGENT_PERMISSION_PRESET_TURBO", "AGENT_PERMISSION_PRESET_DEFAULT",
+        "AGENT_PERMISSION_PRESET_AUTO", "AGENT_PERMISSION_PRESET_REQUEST_REVIEW",
+    ):
+        pairs.append(("toolPermission (Turbo)", preset == "AGENT_PERMISSION_PRESET_TURBO",
+                      cli.get("toolPermission") == "always-proceed"))
+
+    workspace_policy = settings.get("nonWorkspaceFileAccessPolicy")
+    access = settings.get("allowAgentAccessNonWorkspaceFiles")
+    # 只比较明确的允许或禁止。Ask 和相互冲突的旧字段没有可靠的布尔映射。
+    if workspace_policy in ("AGENT_SETTING_POLICY_ALLOW", "AGENT_SETTING_POLICY_DENY"):
+        allowed = workspace_policy == "AGENT_SETTING_POLICY_ALLOW"
+        if "allowAgentAccessNonWorkspaceFiles" not in settings or access is allowed:
+            pairs.append(("allowNonWorkspaceAccess", allowed, cli.get("allowNonWorkspaceAccess", False)))
+
+    review_mode = settings.get("artifactReviewMode")
+    if review_mode in ("ARTIFACT_REVIEW_MODE_ALWAYS", "ARTIFACT_REVIEW_MODE_TURBO"):
+        # CLI 的 agent-decides 当前也等待审阅。两端显式 /plan 行为仍由各自宿主决定。
+        pairs.append(("artifactReviewPolicy", review_mode == "ARTIFACT_REVIEW_MODE_TURBO",
+                      cli.get("artifactReviewPolicy") == "always-proceed"))
+
+    if settings.get("queuedMessageDeliveryStrategy") == "MESSAGE_DELIVERY_STRATEGY_WHEN_IDLE":
+        pairs.append(("queuedMessages", "queue", cli.get("queuedMessages", "queue")))
+
+    matched = [name for name, desktop, terminal in pairs if desktop == terminal]
+    different = [name for name, desktop, terminal in pairs if desktop != terminal]
+    return matched, different
+
+
 def verify_live() -> list[str]:
     """仅读取必要状态；MCP 内容、会话与认证信息不会进入输出。"""
     errs = []
@@ -361,8 +518,25 @@ def verify_live() -> list[str]:
         except (ValueError, OSError) as exc:
             errs.append(str(exc))
     if "config/config.json" in live and "antigravity-cli/settings.json" in live:
-        for note in configuration_notes(live["config/config.json"], live["antigravity-cli/settings.json"], Path.home()):
+        desktop = live["config/config.json"]
+        cli = live["antigravity-cli/settings.json"]
+        for note in configuration_notes(desktop, cli, Path.home()):
             print("Configuration note: " + note)
+        matched, different = desktop_cli_comparison(desktop.get("userSettings", {}), cli)
+        if matched:
+            print("Desktop/CLI matching global preferences: " + ", ".join(matched))
+        if different:
+            print("Desktop/CLI differing global preferences: " + ", ".join(different))
+        for key, filename in (("statusLine", "statusline.js"), ("title", "title.js")):
+            block = cli.get(key)
+            if isinstance(block, dict) and block.get("enabled", True) is not False:
+                cmd = block.get("command", "")
+                if filename in cmd and not (root / "antigravity-cli" / filename).is_file():
+                    errs.append(f"Live {key} references missing script: antigravity-cli/{filename}")
+    if (root / "config/rules").is_dir():
+        errs.extend(validate_rules_dir(root / "config/rules", "live rules"))
+    if (root / "config/agents").is_dir():
+        errs.extend(validate_agents_dir(root / "config/agents", "live agents"))
     try:
         hooks, _ = read_object(root / "config/hooks.json")
         validate_hooks(hooks)

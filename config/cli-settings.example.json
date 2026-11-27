@@ -1,8 +1,16 @@
 {
   "$schema": "https://antigravity.google/schemas/v1/settings.json",
   "notifications": true,
+  "pickerGrouping": "grouped",
   "showFeedbackSurvey": false,
   "showTips": false,
-  "trustedWorkspaces": [],
-  "verbosity": "medium"
+  "statusLine": {
+    "command": "node \"__CLI_DIR__/statusline.js\"",
+    "type": "command"
+  },
+  "title": {
+    "command": "node \"__CLI_DIR__/title.js\"",
+    "type": "command"
+  },
+  "trustedWorkspaces": []
 }

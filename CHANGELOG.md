@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- 新增模块化按需规则 `rules/`（`verification-and-hygiene.md`、`windows-shell-safety.md`、`git-collaboration-hygiene.md`）与全局自定义子智能体 `agents/`（`fast-scout.md`、`strict-reviewer.md`、`test-verifier.md`）。
+- 新增零依赖跨平台 CLI 脚本 `cli/statusline.js` 与 `cli/title.js`，并在基础 CLI 模板中补充 `pickerGrouping: "grouped"`、`statusLine` 与 `title` 默认入口（用户已有配置仍优先）。
+- 扩展 `scripts/install.py` 与 `scripts/verify.py` 对 `rules/`、`agents/`、`cli/` 及更多官方 CLI 字段（`statusLine`、`title`、`pickerGrouping`、`colorScheme`、`altScreenMode` 等）的安装校验与回归测试覆盖。
+- 根据 Desktop 2.33.0 和 CLI 1.5.12 核对日常配置，记录活动分组、自动启动模式及宿主差异。
+- 本机校验增加两端可比全局偏好的只读对照，并在安装前校验 CLI 的消息排队选项。
+- 基础模板沿用 CLI 自带的显示详细度，避免重装时补回宿主已省略的默认值。
+
 ## v1.1.0 — 2026-11-14
 
 ### 调整
