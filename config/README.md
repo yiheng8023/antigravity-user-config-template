@@ -9,7 +9,7 @@ client and account.
 
 | Choice / 选项 | Default install / 默认安装 | `--profile auto` (Recommended / 推荐) | `--profile turbo` |
 | --- | --- | --- | --- |
-| Permissions / 权限 | Leave unset; use host defaults / 不写入，沿用宿主默认值 | `AGENT_PERMISSION_PRESET_AUTO` + sandbox (`enableTerminalSandbox: true`) + `.env` `permissions.deny` (requires Desktop 2.38.0+ / CLI 1.5.22+) | Fill missing unrestricted settings / 为缺失设置补充宽权限 |
+| Permissions / 权限 | Leave unset; use host defaults / 不写入，沿用宿主默认值 | Desktop / 桌面 `AGENT_PERMISSION_PRESET_AUTO` + `enableTerminalSandbox: true` · CLI `auto` + `.env` deny when `permissions` is unset / 无已有 `permissions` 时补入 `.env` 拒绝规则 | Fill missing unrestricted settings / 为缺失设置补充宽权限 |
 | CLI edits / CLI 文件编辑 | Host default / 宿主默认 | `agentMode: "auto"` + `editor: "code --wait"` (outside-workspace writes stay gated by native Auto) | `accept-edits` + `allowNonWorkspaceAccess: true` |
 | Workspace trust / 目录信任 | Empty on a fresh install / 首装为空 | Empty on a fresh install / 首装为空 | Empty on a fresh install / 首装为空 |
 | Plugins / 插件 | No bundled enablement / 不批量启用 | No bundled enablement / 不批量启用 | No bundled enablement / 不批量启用 |
@@ -116,6 +116,40 @@ App、CLI、独立 IDE 与 IDE 扩展共同使用 `~/.gemini/AGENTS.md`。首次
 
 [Official rules locations / 官方规则路径](https://antigravity.google/docs/rules)
 
+## Upgrade global memory / 升级全局记忆
+
+Run `python -B scripts/install.py --dry-run` to preview, then run the installer
+to copy missing Markdown files from the legacy directory before filling gaps
+from `memory/`. With a usable index and skill entry in place, it backs up
+existing `AGENTS.md` files before changing the legacy memory link in them.
+Both copies of a conflicting file stay in their current directories.
+`memory.py --status` reports legacy files and unresolved differences.
+
+Backups require reconciliation of legacy files that are missing or different
+in the new directory. To keep edited versions in the new directory, review
+both copies and archive the legacy directory under a different name. Preview
+cleanup with `memory.py --backup --prune --dry-run` from the private repo.
+Pruning requires `MEMORY.md` and all its linked Markdown topics in the source.
+
+While legacy files are present, `memory.py --restore` fills gaps and keeps
+existing contents. Archive the reconciled legacy directory to restore the
+repository snapshot with replacement or `--prune`. A public checkout can
+repair the local skill entry from an existing index; the index and topics
+stay in the user directory.
+
+先运行 `python -B scripts/install.py --dry-run` 预览。正式安装先从旧目录补齐缺少的
+Markdown 文件，再用仓库快照补缺。有索引和技能入口后，安装器会备份已有的
+`AGENTS.md`，再更新其中的旧记忆路径。同名冲突的两份文件都保留在原目录；
+`memory.py --status` 会报告旧目录和待核对差异。
+
+旧目录有文件在新目录中缺失或内容不同时，备份会暂停。确认保留新目录中的编辑后，
+可以把旧目录改名归档。在私仓运行 `memory.py --backup --prune --dry-run`
+预览清理。清理要求源目录有 `MEMORY.md` 及其链接指向的全部 Markdown 主题。
+
+旧目录仍有文件时，`memory.py --restore` 只补缺并保留现有内容。核对并归档旧目录后，
+可用该命令覆盖恢复仓库快照或使用 `--prune`。公仓可根据本机已有索引修复技能入口，
+个人索引和主题留在用户目录中。
+
 ## Desktop and CLI preferences / 桌面与终端体验
 
 Desktop 2.38.0 enables the message-box context and quota indicator setting
@@ -131,20 +165,29 @@ Desktop 2.38.0 新增消息框上下文与配额指示器（`contextUsageIndicat
 CLI 1.5.14–1.5.23 新增 `showThinking`（`/thinking`）、实时步骤清单、`~/.agents/skills`
 跨工具技能发现（同名时 `~/.gemini` 优先）、`agy usage` 与 `agy conversations` 管理命令。
 
-Since Desktop 2.35–2.36 and CLI 1.5.14–1.5.16, `Auto` mode natively allows
-outside-workspace file reads as well as safe writes inside other VCS repositories
-or append-only additions, while keeping sensitive configuration directories
-protected. `--profile auto` therefore omits `allowNonWorkspaceAccess: true` on
-CLI so both Desktop and CLI keep the same write boundary. Relative `.env` file
-deny rules (`read_file(.env)`, `write_file(.env)`) protect against built-in file
-tools outside the terminal sandbox and require Desktop 2.38.0+ / CLI 1.5.22+
-where relative-path sandbox startup was fixed.
+Recent Desktop and CLI versions apply their own native Auto rules for
+outside-workspace reads and selected writes. The CLI Auto template leaves
+`allowNonWorkspaceAccess` unset on a fresh install. An upgrade preserves
+existing values, including `allowNonWorkspaceAccess: true` from older installs.
+Check CLI `/config` and Desktop **Settings → Permissions** separately to
+confirm the effective settings.
 
-自 Desktop 2.35–2.36 与 CLI 1.5.14–1.5.16 起，`Auto` 模式已原生放行工作区外只读以及
-其他版本控制仓库内的安全编辑或纯追加写入，同时保持敏感配置目录隔离。因此
-`--profile auto` 不再在 CLI 写入 `allowNonWorkspaceAccess: true`，使双端写保护边界
-保持一致。相对路径 `.env` 拒绝规则用于补足终端沙箱不覆盖的内置文件工具读写盲区，
-建议配合已修复相对路径沙箱启动问题的 Desktop 2.38.0+ / CLI 1.5.22+ 使用。
+The Auto profile fills CLI `permissions.deny` for workspace-root `.env` when
+the CLI has no existing `permissions` object. Configure Desktop file rules
+in Desktop **Settings → Permissions**. Desktop 2.38.0 and CLI 1.5.22 fix
+sandbox startup with relative file rules. For sandboxed terminal access,
+follow the absolute-path guidance in the
+[official permissions reference](https://antigravity.google/docs/permissions).
+
+新版 Desktop 和 CLI 各自通过原生 Auto 规则处理工作区外读取和部分写入。首装时，
+CLI Auto 模板沿用宿主的 `allowNonWorkspaceAccess` 默认值；升级保留已有设置，
+包括旧版写入的 `true`。请分别在 CLI 的 `/config` 和 Desktop 的「设置 → 权限」
+核对实际设置。
+
+CLI 尚无 `permissions` 对象时，Auto 配置档为工作区根目录的 `.env` 补写拒绝规则。
+Desktop 文件规则在桌面端的「设置 → 权限」中单独配置。Desktop 2.38.0 和 CLI 1.5.22
+修复了带相对路径规则时的沙箱启动故障；终端沙箱的文件权限按
+[官方权限文档](https://antigravity.google/docs/permissions) 使用绝对路径。
 
 CLI `verbosity: medium` groups activity into summaries, similar to the Desktop
 activity view. It controls presentation. Model selection, Orchestrator planner/

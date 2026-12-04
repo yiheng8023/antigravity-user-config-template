@@ -15,6 +15,7 @@ from pathlib import Path
 from safety import SECRET_PATTERNS, is_template_repo as template_repository
 
 from install import read_object, validate_sections, validate_hooks, validate_cli_settings
+from memory import linked_topics, live_memory_notes
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -218,7 +219,7 @@ def main() -> None:
                 if f.name not in memory_md_text:
                     errs.append(f"memory file {f.name} is not indexed in memory/MEMORY.md")
             # Cross-check that every link in MEMORY.md resolves to an existing file (robust against anchors & path prefixes)
-            for linked in re.findall(r"\]\((?:[^)\s#]*/)?([A-Za-z0-9._\-]+\.md)(?:#[^)\s]*)?\)", memory_md_text):
+            for linked in sorted(linked_topics(memory_md_text)):
                 if not (REPO / "memory" / linked).exists():
                     errs.append(f"memory/MEMORY.md references non-existent stale file: {linked}")
             # Cross-check that every memory link in AGENTS.md resolves to an existing file
@@ -565,12 +566,11 @@ def verify_live() -> list[str]:
         errs.extend(validate_rules_dir(root / "config/rules", "live rules"))
     if (root / "config/agents").is_dir():
         errs.extend(validate_agents_dir(root / "config/agents", "live agents"))
-    live_mem_refs = root / "config/skills/global-memory/references"
-    if (live_mem_refs / "MEMORY.md").is_file() and not (live_mem_refs.parent / "SKILL.md").is_file():
-        print("Configuration note: global-memory references exist without SKILL.md; run memory.py --restore to restore the skill wrapper.")
-    legacy_mem_dir = root / "config/memory"
-    if legacy_mem_dir.is_dir() and any(legacy_mem_dir.glob("*.md")):
-        print("Configuration note: Legacy ~/.gemini/config/memory/ still has files (blocked by Antigravity 2.36+ hardcoded protection); verify migration to skills/global-memory/references/ before removing it.")
+    try:
+        for note in live_memory_notes(root / "config/skills/global-memory/references", root / "config/memory"):
+            print("Configuration note: " + note)
+    except (ValueError, OSError) as exc:
+        errs.append(f"Live memory: {exc}")
     try:
         hooks, _ = read_object(root / "config/hooks.json")
         validate_hooks(hooks)

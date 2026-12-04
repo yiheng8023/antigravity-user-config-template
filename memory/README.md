@@ -8,4 +8,7 @@ This directory holds your curated cross-session memory files (`MEMORY.md` and `<
 3. Point `~/.gemini/AGENTS.md` to `~/.gemini/config/skills/global-memory/references/MEMORY.md` for on-demand lookup.
 4. Use `python -B scripts/memory.py --backup` and `python -B scripts/memory.py --restore` to synchronize `~/.gemini/config/skills/global-memory/references/` with your private repository.
 
+For an existing installation, see [Upgrade global memory](../config/README.md#upgrade-global-memory--升级全局记忆)
+before restoring or pruning.
+
 > **Security Note**: Never commit personal memories or project history to a public template repository. Keep real memory files in your private `antigravity-user-config` repository only.

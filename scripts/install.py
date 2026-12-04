@@ -15,7 +15,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-from memory import ensure_memory_skill
+from memory import populate_live_memory
 from safety import require_contained
 
 REPO = Path(__file__).resolve().parent.parent
@@ -174,27 +174,33 @@ def check_unchanged(target: Path, original: bytes | None) -> None:
         raise ValueError(f"Concurrent change: {target.name}; rerun after the other writer finishes")
 
 
-def write_json(target: Path, data: dict, original: bytes | None, dry: bool) -> None:
-    if original is not None and json.loads(original.decode("utf-8-sig")) == data:
-        print(f"  unchanged: {target.name}")
-        return
+def replace_with_backup(target: Path, content: bytes, original: bytes | None) -> None:
     check_unchanged(target, original)
-    if dry:
-        print(f"  [dry-run] would update: {target}")
-        return
     target.parent.mkdir(parents=True, exist_ok=True)
     backup(target)
     temp_path = None
     try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent, suffix=".tmp", delete=False) as stream:
+        with tempfile.NamedTemporaryFile(mode="wb", dir=target.parent, suffix=".tmp", delete=False) as stream:
             temp_path = Path(stream.name)
-            json.dump(data, stream, indent=2, ensure_ascii=False)
-            stream.write("\n")
+            stream.write(content)
         check_unchanged(target, original)
         os.replace(temp_path, target)
     finally:
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
+
+
+def write_json(target: Path, data: dict, original: bytes | None, dry: bool) -> None:
+    if original is not None and json.loads(original.decode("utf-8-sig")) == data:
+        print(f"  unchanged: {target.name}")
+        return
+    if dry:
+        check_unchanged(target, original)
+        print(f"  [dry-run] would update: {target}")
+        return
+    # 保持按平台写入 JSON 行尾的原行为。
+    content = (json.dumps(data, indent=2, ensure_ascii=False) + "\n").replace("\n", os.linesep)
+    replace_with_backup(target, content.encode("utf-8"), original)
     print(f"  updated: {target.name}")
 
 
@@ -247,6 +253,27 @@ def install_rules(home: Path, dry: bool, replace: bool) -> None:
             backup(legacy)
             legacy.write_text(LEGACY_RULES_STUB, encoding="utf-8")
             print("  migrated legacy rules; canonical body exists only at ~/.gemini/AGENTS.md")
+
+
+def migrate_memory_rule_paths(gemini: Path, dry: bool) -> None:
+    """更新旧版安装器写入的记忆路径，保留其余规则文本和原始字节。"""
+    for relative in ("AGENTS.md", "config/AGENTS.md"):
+        target = gemini / relative
+        if not target.is_file():
+            continue
+        require_contained(target, gemini)
+        target = target.resolve()
+        original = target.read_bytes()
+        updated = original.replace(
+            b"~/.gemini/config/memory/", b"~/.gemini/config/skills/global-memory/references/",
+        )
+        if updated == original:
+            continue
+        if dry:
+            print(f"  [dry-run] would migrate memory link: {relative}")
+            continue
+        replace_with_backup(target, updated, original)
+        print(f"  migrated memory link: {relative}")
 
 
 def merge_config(template: dict, existing: dict, hostname: str) -> dict:
@@ -353,21 +380,12 @@ def main() -> None:
             copy_dir(REPO / "cli", cli_dir, args.dry_run)
         copy_dir(REPO / "hooks", config_dir / "hooks", args.dry_run)
         if not (args.skip_rules or args.skip_memory):
-            repo_mem = REPO / "memory"
-            has_real_memory = repo_mem.is_dir() and any(
-                item.is_file()
-                and item.name != "README.md"
-                and not item.name.endswith(".lock")
-                and ".bak" not in item.name
-                for item in repo_mem.rglob("*")
+            has_index = populate_live_memory(
+                REPO / "memory", config_dir / "skills/global-memory/references",
+                config_dir / "memory", args.dry_run,
             )
-            if has_real_memory:
-                live_mem = config_dir / "skills/global-memory/references"
-                copy_dir(repo_mem, live_mem, args.dry_run, preserve=True)
-                ensure_memory_skill(live_mem, dry=args.dry_run, preserve=True)
-                legacy_mem = config_dir / "memory"
-                if legacy_mem.is_dir() and any(legacy_mem.glob("*.md")):
-                    print("  note: legacy ~/.gemini/config/memory/ still exists; verify migration to skills/global-memory/references/ before removing it")
+            if has_index and not args.replace_rules:
+                migrate_memory_rule_paths(home / ".gemini", args.dry_run)
             for app in ("antigravity", "antigravity-cli"):
                 copy_dir(REPO / "knowledge", home / ".gemini" / app / "knowledge", args.dry_run, preserve=True)
         for result, (_, _, target, original) in zip(results, prepared):

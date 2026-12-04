@@ -6,6 +6,8 @@ import hashlib
 import io
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -339,20 +341,137 @@ class TemporaryHome(unittest.TestCase):
             self.assertTrue(refs_index.is_file())
             self.assertFalse((self.config / "memory").exists())
 
-    def test_memory_restore_ensures_skill_wrapper_and_backup_guards_legacy(self):
-        source = self.home / "source"
-        source.mkdir()
-        (source / "MEMORY.md").write_text("# index\n", encoding="utf-8")
-        live_refs = self.config / "skills/global-memory/references"
-        legacy_dir = self.config / "memory"
-        legacy_dir.mkdir(parents=True)
-        (legacy_dir / "MEMORY.md").write_text("# legacy\n", encoding="utf-8")
-        with patch.object(memory, "LIVE_MEM", live_refs), patch.object(memory, "LEGACY_LIVE_MEM", legacy_dir), patch.object(memory, "DRY", False), patch.object(memory, "PRUNE", False):
-            with self.assertRaises(ValueError):
-                memory.sync(live_refs, self.home / "backup-out", "backup", ignore_readme=True)
-            memory.sync(source, live_refs, "restore", ignore_readme=True)
-            self.assertTrue((live_refs.parent / "SKILL.md").is_file())
-            self.assertTrue((live_refs / "MEMORY.md").is_file())
+    def test_upgrade_migrates_legacy_index_and_topics_before_repointing_rules(self):
+        root = self.home / ".gemini"
+        legacy = self.config / "memory"
+        legacy.mkdir(parents=True)
+        index = b"# Local index\r\n[Topic](legacy-only.md)\r\n"
+        (legacy / "MEMORY.md").write_bytes(index)
+        (legacy / "legacy-only.md").write_bytes(b"Local topic\r\n")
+        original_rules = b"\xef\xbb\xbfKeep this line.\r\nRead `~/.gemini/config/memory/MEMORY.md`.\r\n"
+        for rules in (root / "AGENTS.md", self.config / "AGENTS.md"):
+            rules.write_bytes(original_rules)
+        before = self.snapshot()
+
+        preview = self.run_install("--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn("would migrate memory link", preview.stdout)
+        self.assertEqual(self.snapshot(), before)
+
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        live = self.config / "skills/global-memory/references"
+        self.assertEqual((live / "MEMORY.md").read_bytes(), index)
+        self.assertEqual((live / "legacy-only.md").read_bytes(), b"Local topic\r\n")
+        self.assertEqual((legacy / "MEMORY.md").read_bytes(), index)
+        self.assertTrue((live.parent / "SKILL.md").is_file())
+        expected = original_rules.replace(b"config/memory/", b"config/skills/global-memory/references/")
+        for rules in (root / "AGENTS.md", self.config / "AGENTS.md"):
+            self.assertEqual(rules.read_bytes(), expected)
+            self.assertEqual([p.read_bytes() for p in rules.parent.glob("AGENTS.md.bak-*")], [original_rules])
+        after = self.snapshot()
+        repeated = self.run_install()
+        self.assertEqual(repeated.returncode, 0, repeated.stderr)
+        self.assertEqual(self.snapshot(), after)
+
+    def memory_checkout(self, template=False):
+        checkout = self.home / ("fixture-template" if template else "fixture")
+        scripts = checkout / "scripts"
+        snapshot = checkout / "memory"
+        scripts.mkdir(parents=True)
+        snapshot.mkdir()
+        for filename in ("memory.py", "safety.py"):
+            shutil.copy2(REPO / "scripts" / filename, scripts)
+        return snapshot
+
+    def run_memory(self, snapshot, *args):
+        env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home))
+        return subprocess.run(
+            [sys.executable, "-B", str(snapshot.parent / "scripts/memory.py"), *args],
+            env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+
+    def test_partial_legacy_migration_blocks_backup_and_prune_until_reconciled(self):
+        snapshot = self.memory_checkout()
+        legacy = self.config / "memory"
+        live = self.config / "skills/global-memory/references"
+        legacy.mkdir(parents=True)
+        live.mkdir(parents=True)
+        index = "# Memory\n[Topic](local.md)\n"
+        for folder in (legacy, live):
+            (folder / "MEMORY.md").write_text(index, encoding="utf-8")
+        (legacy / "local.md").write_text("legacy version", encoding="utf-8")
+        (snapshot / "local.md").write_text("previous backup", encoding="utf-8")
+        (snapshot / "stale.md").write_text("stale backup", encoding="utf-8")
+        before = self.snapshot()
+        for flags in ((), ("--prune",), ("--prune", "--dry-run")):
+            result = self.run_memory(snapshot, "--backup", *flags)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("local.md", result.stderr)
+            self.assertEqual(self.snapshot(), before)
+
+        (live / "local.md").write_text("live conflict", encoding="utf-8")
+        migrated = self.run_memory(snapshot, "--restore")
+        self.assertEqual(migrated.returncode, 0, migrated.stderr)
+        self.assertIn("conflict", migrated.stdout)
+        self.assertEqual((legacy / "local.md").read_text(encoding="utf-8"), "legacy version")
+        self.assertEqual((live / "local.md").read_text(encoding="utf-8"), "live conflict")
+        blocked = self.run_memory(snapshot, "--backup", "--prune")
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertEqual((snapshot / "local.md").read_text(encoding="utf-8"), "previous backup")
+
+        shutil.copy2(legacy / "local.md", live / "local.md")
+        (live / "stale.md").unlink()
+        before = self.snapshot()
+        restore_prune = self.run_memory(snapshot, "--restore", "--prune")
+        self.assertNotEqual(restore_prune.returncode, 0)
+        self.assertEqual(self.snapshot(), before)
+        preview = self.run_memory(snapshot, "--backup", "--prune", "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn("pruned stale", preview.stdout)
+        self.assertEqual(self.snapshot(), before)
+        done = self.run_memory(snapshot, "--backup", "--prune")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual((snapshot / "local.md").read_text(encoding="utf-8"), "legacy version")
+        self.assertFalse((snapshot / "stale.md").exists())
+
+    def test_prune_blocks_when_live_index_references_a_missing_topic(self):
+        snapshot = self.memory_checkout()
+        (snapshot / "topic.md").write_text("previous backup", encoding="utf-8")
+        live = self.config / "skills/global-memory/references"
+        live.mkdir(parents=True)
+        index = live / "MEMORY.md"
+        for contents, error in ((" \n", "MEMORY.md"), ("# Index\n[Topic](topic.md)\n", "topic.md")):
+            with self.subTest(error=error):
+                index.write_text(contents, encoding="utf-8")
+                before = self.snapshot()
+                result = self.run_memory(snapshot, "--backup", "--prune")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+                self.assertEqual(self.snapshot(), before)
+
+    def test_template_reports_old_only_memory_and_repairs_existing_wrapper(self):
+        snapshot = self.memory_checkout(template=True)
+        (snapshot / "README.md").write_text("Public placeholder", encoding="utf-8")
+        legacy = self.config / "memory"
+        legacy.mkdir(parents=True)
+        (legacy / "MEMORY.md").write_text("# Local index\n", encoding="utf-8")
+        discovery = self.run_memory(snapshot, "--status")
+        self.assertEqual(discovery.returncode, 0, discovery.stderr)
+        self.assertIn("1 missing or different", discovery.stdout)
+        self.assertNotIn("no memory .md files in either location", discovery.stdout)
+        result = self.run_memory(snapshot, "--restore")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        live = self.config / "skills/global-memory/references"
+        self.assertEqual((live / "MEMORY.md").read_bytes(), (legacy / "MEMORY.md").read_bytes())
+        skill = live.parent / "SKILL.md"
+        self.assertTrue(skill.is_file())
+        legacy.rename(self.config / "memory-verified-backup")
+        skill.unlink()
+        repaired = self.run_memory(snapshot, "--restore")
+        self.assertEqual(repaired.returncode, 0, repaired.stderr)
+        self.assertTrue(skill.is_file())
+        self.assertEqual(sorted(p.name for p in snapshot.iterdir()), ["README.md"])
 
     def test_fresh_rules_use_common_app_cli_extension_location(self):
         result = self.run_install("--skip-memory")
@@ -687,6 +806,25 @@ class EnhancementTests(unittest.TestCase):
                         self.assertIn("[APPROVE]", res.stdout)
                 elif payload is pending:
                     self.assertIn("APPROVE", res.stdout)
+
+    def test_pending_statusline_fits_narrow_terminal(self):
+        payload = json.dumps({
+            "agent_state": "tool_use",
+            "tool_confirmation_pending": True,
+            "model": {"display_name": "Gemini 4 Neon", "effort": "high"},
+            "context_window": {"used_percentage": 53.4},
+            "workspace": {"current_dir": "C:/Projects/antigravity-user-config"},
+            "vcs": {"type": "git"},
+            "terminal_width": 50,
+        })
+        res = subprocess.run(
+            ["node", str(REPO / "cli/statusline.js")], input=payload,
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        visible = re.sub(r"\x1b\[[0-9;]*m", "", res.stdout.rstrip("\n"))
+        self.assertIn("APPROVE", visible)
+        self.assertLessEqual(len(visible), 50)
 
     def test_rules_and_agents_validators_catch_malformed_frontmatter(self):
         rules_dir = self.home / "rules"

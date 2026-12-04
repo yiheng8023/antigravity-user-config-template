@@ -3,7 +3,7 @@
 
 Usage:
   python -B scripts/memory.py --backup            # copy live references/*.md -> repo/memory/
-  python -B scripts/memory.py --restore           # copy repo/memory/*.md -> live references/ (and ensure SKILL.md)
+  python -B scripts/memory.py --restore           # migrate legacy memory or restore repo snapshot; repair SKILL.md
   python -B scripts/memory.py --status            # compare live vs repo memory files
   python -B scripts/memory.py --backup --dry-run  # preview without writing
   python -B scripts/memory.py --restore --prune   # 显式删除目标中源快照未包含的记忆
@@ -11,6 +11,7 @@ Usage:
 from __future__ import annotations
 
 import filecmp
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -38,28 +39,22 @@ description: 按需检索个人跨会话全局记忆索引与主题切片。当�
 """
 
 
-def ensure_memory_skill(live_mem: Path, dry: bool = False, preserve: bool = True) -> bool:
-    """确保 global-memory 技能入口 SKILL.md 存在，使 references/ 位于宿主放行的官方 skills 白名单路径内。"""
+def ensure_memory_skill(live_mem: Path, dry: bool = False) -> None:
+    """为已有或本次将写入的索引补建技能入口。"""
     skill_dir = live_mem.parent
     skill_file = skill_dir / "SKILL.md"
-    if skill_dir.exists():
-        require_contained(skill_file, skill_dir)
-    if skill_file.exists():
-        if preserve:
-            return False
-        if skill_file.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n") == GLOBAL_MEMORY_SKILL_MD:
-            return False
+    require_contained(skill_file, skill_dir)
+    if skill_file.is_file():
+        return
+    if skill_file.exists() or skill_file.is_symlink():
+        raise ValueError("Expected a file at global-memory/SKILL.md")
     if dry:
         print(f"  [dry-run] would write: {skill_file}")
-        return True
+        return
     skill_dir.mkdir(parents=True, exist_ok=True)
-    require_contained(skill_file, skill_dir)
-    skill_file.write_text(GLOBAL_MEMORY_SKILL_MD, encoding="utf-8", newline="\n")
+    with skill_file.open("x", encoding="utf-8", newline="\n") as stream:
+        stream.write(GLOBAL_MEMORY_SKILL_MD)
     print(f"  ensured skill wrapper: {skill_file}")
-    return True
-
-def _scan_secrets(folder: Path) -> list[str]:
-    return scan_files(_md_files(folder, ignore_readme=True))
 
 
 def _md_files(folder: Path, ignore_readme: bool = False) -> dict[str, Path]:
@@ -75,14 +70,92 @@ def _md_files(folder: Path, ignore_readme: bool = False) -> dict[str, Path]:
     return files
 
 
+def linked_topics(index: str) -> set[str]:
+    return set(re.findall(
+        r"\]\((?:[^)\s#]*/)?([A-Za-z0-9._\-]+\.md)(?:#[^)\s]*)?\)",
+        index,
+    ))
+
+
+def pending_legacy(legacy: dict[str, Path], live: dict[str, Path]) -> list[str]:
+    return [
+        name for name, source in legacy.items()
+        if name not in live or not filecmp.cmp(source, live[name], shallow=False)
+    ]
+
+
+def populate_live_memory(repo_mem: Path, live_mem: Path, legacy_mem: Path, dry: bool) -> bool:
+    """补齐新目录，按新目录、旧目录、仓库快照的优先级保留内容。"""
+    require_contained(repo_mem, repo_mem.parent)
+    require_contained(live_mem, legacy_mem.parent)
+    require_contained(legacy_mem, legacy_mem.parent)
+    existing = _md_files(live_mem, ignore_readme=True)
+    legacy = _md_files(legacy_mem, ignore_readme=True)
+    sources = _md_files(repo_mem, ignore_readme=True) | legacy
+    for name in pending_legacy(legacy, existing):
+        if name in existing:
+            print(f"  legacy memory conflict: {name}; kept both versions, reconcile before backup")
+    for name in sources.keys() - existing.keys():
+        require_contained(live_mem / name, live_mem)
+    for name, source in sources.items():
+        if name in existing:
+            continue
+        if dry:
+            print(f"  [dry-run] would install memory: {name}")
+            continue
+        target = live_mem / name
+        live_mem.mkdir(parents=True, exist_ok=True)
+        with source.open("rb") as source_stream:
+            target_stream = target.open("xb")
+            try:
+                with target_stream:
+                    shutil.copyfileobj(source_stream, target_stream)
+            except OSError:
+                target.unlink(missing_ok=True)
+                raise
+        print(f"  installed memory: {name}")
+    index = existing.get("MEMORY.md") or sources.get("MEMORY.md")
+    has_index = index is not None and bool(index.read_text(encoding="utf-8-sig").strip())
+    if has_index:
+        ensure_memory_skill(live_mem, dry=dry)
+    elif existing or sources:
+        print("  missing or empty global-memory index MEMORY.md; add it before using the skill")
+    return has_index
+
+
+def live_memory_notes(live_mem: Path, legacy_mem: Path) -> list[str]:
+    require_contained(live_mem, legacy_mem.parent)
+    require_contained(legacy_mem, legacy_mem.parent)
+    live = _md_files(live_mem, ignore_readme=True)
+    legacy = _md_files(legacy_mem, ignore_readme=True)
+    notes = []
+    index = live.get("MEMORY.md")
+    if live and (index is None or not index.read_text(encoding="utf-8-sig").strip()):
+        notes.append("global-memory references have a missing or empty MEMORY.md.")
+    elif live and not (live_mem.parent / "SKILL.md").is_file():
+        notes.append("global-memory references exist without SKILL.md; run memory.py --restore to restore the skill wrapper.")
+    if legacy:
+        pending = pending_legacy(legacy, live)
+        notes.append(
+            f"Legacy ~/.gemini/config/memory/ still holds {len(legacy)} file(s); "
+            f"{len(pending)} missing or different in the new directory. "
+            "Run install.py to migrate, then reconcile differences before backing up."
+        )
+    return notes
+
+
 def status() -> None:
     print(f"Live memory dir: {LIVE_MEM}")
     print(f"Repo memory dir: {REPO_MEM}")
+    notes = live_memory_notes(LIVE_MEM, LEGACY_LIVE_MEM)
+    for note in notes:
+        print(f"Note: {note}")
     live = _md_files(LIVE_MEM, ignore_readme=True)
     repo = _md_files(REPO_MEM, ignore_readme=True)
     all_names = sorted(set(live) | set(repo))
     if not all_names:
-        print("  (no memory .md files in either location)")
+        if not notes:
+            print("  (no memory .md files in either location)")
         return
     same = only_live = only_repo = diff = 0
     for name in all_names:
@@ -98,53 +171,45 @@ def status() -> None:
             print(f"  ~ differs:      {name}")
             diff += 1
     print(f"Summary: {same} identical, {diff} modified, {only_live} only-live, {only_repo} only-repo.")
-    if live and not (LIVE_MEM.parent / "SKILL.md").is_file():
-        print("Note: missing global-memory SKILL.md wrapper; run memory.py --restore or install.py to create it.")
-    legacy_files = _md_files(LEGACY_LIVE_MEM, ignore_readme=True)
-    if legacy_files:
-        print(
-            f"Note: legacy ~/.gemini/config/memory/ still holds {len(legacy_files)} file(s) "
-            "(blocked by Antigravity 2.36+ hardcoded protection boundary). "
-            "Verify skills/global-memory/references/ before removing the legacy folder."
-        )
 
 
 def sync(src: Path, dst: Path, direction: str, ignore_readme: bool = False) -> None:
     tag = "[dry-run] " if DRY else ""
-    if not src.exists():
-        if direction == "backup" and src == LIVE_MEM and _md_files(LEGACY_LIVE_MEM, ignore_readme=True):
-            raise ValueError(
-                "Live memory directory skills/global-memory/references/ does not exist yet while legacy "
-                "~/.gemini/config/memory/ still has files; migrate first before backing up."
-            )
-        print(f"  ({src} does not exist — nothing to {direction})")
-        return
+    src_files = _md_files(src, ignore_readme=ignore_readme)
     if direction == "backup":
-        hits = _scan_secrets(src)
+        if src == LIVE_MEM:
+            legacy = _md_files(LEGACY_LIVE_MEM, ignore_readme=True)
+            pending = pending_legacy(legacy, src_files)
+            if pending:
+                raise ValueError(
+                    "Unresolved legacy memory; run install.py and reconcile before backup: "
+                    + ", ".join(pending)
+                )
+        hits = scan_files(src_files)
         if hits:
             print("ABORT — potential secrets detected in live memory files:")
             for h in hits:
                 print(f"  ! {h}")
             sys.exit(1)
 
-    src_files = _md_files(src, ignore_readme=ignore_readme)
-    dst_files = _md_files(dst, ignore_readme=True)
     if not src_files:
-        if direction == "backup" and src == LIVE_MEM and _md_files(LEGACY_LIVE_MEM, ignore_readme=True):
-            raise ValueError(
-                "Live memory directory skills/global-memory/references/ is empty while legacy "
-                "~/.gemini/config/memory/ still has files; migrate first before backing up."
-            )
         print(f"  (no memory files in {src} — nothing to {direction})")
         return
 
+    if PRUNE and src in (LIVE_MEM, REPO_MEM):
+        index = src_files.get("MEMORY.md")
+        index_text = index.read_text(encoding="utf-8-sig") if index is not None else ""
+        if not index_text.strip():
+            raise ValueError("Prune requires a nonempty source MEMORY.md index")
+        missing = linked_topics(index_text) - src_files.keys()
+        if missing:
+            raise ValueError("Prune source is missing indexed topics: " + ", ".join(sorted(missing)))
+    dst_files = _md_files(dst, ignore_readme=True)
     for name in src_files:
         require_contained(dst / name, dst)
 
     if not DRY:
         dst.mkdir(parents=True, exist_ok=True)
-    if direction == "restore" and dst.name == "references" and dst.parent.name == "global-memory":
-        ensure_memory_skill(dst, dry=DRY, preserve=True)
     copied = 0
     for name, f in src_files.items():
         target = dst / name
@@ -181,6 +246,9 @@ def main() -> None:
         print(__doc__.strip())
         sys.exit(1)
     cmd = args[0]
+    require_contained(REPO_MEM, REPO)
+    require_contained(LIVE_MEM, LEGACY_LIVE_MEM.parent)
+    require_contained(LEGACY_LIVE_MEM, LEGACY_LIVE_MEM.parent)
     if cmd == "--status":
         status()
     elif cmd == "--backup":
@@ -190,7 +258,18 @@ def main() -> None:
             sys.exit(1)
         sync(LIVE_MEM, REPO_MEM, "backup", ignore_readme=True)
     elif cmd == "--restore":
-        sync(REPO_MEM, LIVE_MEM, "restore", ignore_readme=True)
+        legacy = _md_files(LEGACY_LIVE_MEM, ignore_readme=True)
+        snapshot = _md_files(REPO_MEM, ignore_readme=True)
+        if legacy or not snapshot:
+            if PRUNE and legacy:
+                raise ValueError("Restore with --prune requires archiving legacy memory after reconciliation")
+            populate_live_memory(REPO_MEM, LIVE_MEM, LEGACY_LIVE_MEM, DRY)
+        else:
+            index = snapshot.get("MEMORY.md")
+            if index is None or not index.read_text(encoding="utf-8-sig").strip():
+                raise ValueError("Memory snapshot is missing a nonempty MEMORY.md index")
+            sync(REPO_MEM, LIVE_MEM, "restore", ignore_readme=True)
+            ensure_memory_skill(LIVE_MEM, dry=DRY)
 
 
 if __name__ == "__main__":

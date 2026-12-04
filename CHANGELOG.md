@@ -2,9 +2,11 @@
 
 ## Unreleased
 
+- 补齐旧版全局记忆迁移、规则路径更新和技能入口修复。备份会拦截未核对的旧记忆，清理前检查源索引及其主题。CLI 状态栏在窄窗口优先保留审批提示。
+
 - 适配 Antigravity Desktop 2.38.0、CLI 1.5.23 与 VS Code 扩展 1.14.0：将渐进式全局记忆同步目标由受 2.36+ 硬编码保护的 `~/.gemini/config/memory/` 迁至官方放行的 `~/.gemini/config/skills/global-memory/references/`（私仓含真实记忆时自动生成 `SKILL.md` 入口，公开模板不生成空壳 Skill）。
 - 同步元指导至 `YIYUAN-CALIBRATION` 最新定稿（提交 `31cb607`，2026-12-01 `AI 协作与机器原生编译版`），更新 `AGENTS.md` 与 `config/meta-guidance.json`。
-- 基础桌面模板新增 `contextUsageIndicatorEnabled: true`；`--profile auto` 的 CLI 模板移除过宽的 `allowNonWorkspaceAccess: true` 以对齐新版 Auto 原生跨仓读写边界；`install.py` 补录 CLI 1.5.14+ `showThinking` 布尔校验；`cli/statusline.js` 与 `cli/title.js` 增加 `tool_confirmation_pending` 审批高亮提醒。
+- 基础桌面模板新增 `contextUsageIndicatorEnabled: true`。CLI Auto 首装沿用宿主的跨工作区访问默认值，升级保留已有权限设置。`install.py` 补录 CLI 1.5.14+ 的 `showThinking` 布尔校验，状态栏和窗口标题增加待审批提示。
 - 刷新 `rules/workflow-routing.md`（补充 `generative_ui`、`conversations`、`/btw` 与插件不手改 `config.json` 红线），并修复 `config/README.md` 重复段落与更新 2026-12-04 核对基线。
 - 新增 `--profile auto` 配置档（`config/config.auto.example.json` 与 `config/cli-settings.auto.example.json`），支持智能沙箱、`agentMode: "auto"`、`editor: "code --wait"` 与 `.env` 拒绝规则，并在基础 CLI 模板补充 `clearScrollbackOnResize: false` 与 `historySize: 5000`。
 - 新增过渡期按需规则 `rules/workflow-routing.md`（免手敲 `/` 自动编排并声明退役条件），并更新 `verify.py` 强制禁止私有桥接规则流入公开模板。

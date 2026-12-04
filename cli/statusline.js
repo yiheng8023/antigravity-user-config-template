@@ -62,20 +62,31 @@ function workspaceName(data) {
   return path.basename(trimmed) || trimmed;
 }
 
+function visibleColumns(part) {
+  // 保守计算非 ASCII 字符的列宽，避免中日韩目录名撑出窗口。
+  const plain = part.replace(/\x1b\[[0-9;]*m/g, '');
+  let columns = 0;
+  for (const char of plain) columns += char.codePointAt(0) < 128 ? 1 : 2;
+  return columns;
+}
+
 /**
  * 渲染状态栏文本。
  * @param {object} data 解析后的状态 JSON
  * @returns {string} 单行状态栏字符串
  */
 function render(data) {
-  const width = Number.isFinite(data?.terminal_width) ? data.terminal_width : 120;
+  const width = Number.isFinite(data?.terminal_width) ? Math.max(1, Math.floor(data.terminal_width)) : 120;
   const narrow = width < 92;
 
   const stateKey = typeof data?.agent_state === 'string' ? data.agent_state : 'idle';
   const [label, stateColor] = STATE_BADGES[stateKey] || [stateKey.toUpperCase(), ANSI.dim];
-  const parts = [`${ANSI.bold}${stateColor}${label}${ANSI.reset}`];
+  const stateBadge = `${ANSI.bold}${stateColor}${label.slice(0, width)}${ANSI.reset}`;
+  const parts = [stateBadge];
   if (data?.tool_confirmation_pending === true) {
-    parts.push(`${ANSI.bold}${ANSI.yellow}APPROVE${ANSI.reset}`);
+    const approval = `${ANSI.bold}${ANSI.yellow}${'APPROVE'.slice(0, width)}${ANSI.reset}`;
+    parts[0] = approval;
+    if (!narrow) parts.push(stateBadge);
   }
 
   const modelName = data?.model?.display_name || data?.model?.id;
@@ -118,7 +129,17 @@ function render(data) {
     parts.push(counters.join(' '));
   }
 
-  return parts.join(` ${ANSI.dim}│${ANSI.reset} `);
+  const separator = ` ${ANSI.dim}│${ANSI.reset} `;
+  const shown = [parts[0]];
+  let remaining = width - visibleColumns(parts[0]);
+  for (const part of parts.slice(1)) {
+    const columns = visibleColumns(separator) + visibleColumns(part);
+    if (columns <= remaining) {
+      shown.push(part);
+      remaining -= columns;
+    }
+  }
+  return shown.join(separator);
 }
 
 function main() {
