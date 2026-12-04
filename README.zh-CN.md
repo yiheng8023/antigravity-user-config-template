@@ -58,8 +58,8 @@ python -B scripts/verify.py --live
 ```
 
 依赖 Python 3.10+、Node.js。GitHub CI 覆盖 Windows、macOS、Linux。
-`--live` 检查本地 JSON、安装后的 Git 护栏，并提示宽权限与目录信任取舍，
-检查 PATH 是否选中旧版 `agy`。使用官方更新器更新当前入口，避免新增重复 PATH。运行中的客户端需重开以加载 hooks；直接协议测试不证明现有会话已重载。
+`--live` 需在宿主普通终端执行（非 Agent 沙箱内），检查本地 JSON、安装后的 Git 护栏，并提示宽权限与目录信任取舍，
+检查 PATH 是否选中旧版 `agy`。使用官方更新器更新当前入口，避免新增重复 PATH。修改 `config.json` 前请先退出运行中的客户端，重开客户端以加载 hooks 与配置；直接协议测试不证明现有会话已重载。
 护栏适用范围见 [hooks 说明](hooks/README.md)，版本变更见 [CHANGELOG](CHANGELOG.md)。
 
 元指导使用 YIYUAN-CALIBRATION 的 AI 中文原文；来源记录与核验方式见[配置说明](config/README.md#meta-guidance-source--元指导来源)。

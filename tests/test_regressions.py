@@ -114,6 +114,7 @@ class TemporaryHome(unittest.TestCase):
             {"queuedMessages": "when-idle"},
             {"allowNonWorkspaceAccess": "false"},
             {"enableTerminalSandbox": 0},
+            {"showThinking": "yes"},
             {"verbosity": "max"},
             {"trustedWorkspaces": [None]},
             {"historySize": -2},
@@ -158,10 +159,11 @@ class TemporaryHome(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         config = json.loads((self.config / "config.json").read_text())
         cli = json.loads((self.cli / "settings.json").read_text())
+        self.assertTrue(config["userSettings"]["contextUsageIndicatorEnabled"])
         self.assertEqual(config["userSettings"]["permissionPreset"], "AGENT_PERMISSION_PRESET_AUTO")
         self.assertTrue(config["userSettings"]["enableTerminalSandbox"])
         self.assertEqual(cli["agentMode"], "auto")
-        self.assertTrue(cli["allowNonWorkspaceAccess"])
+        self.assertNotIn("allowNonWorkspaceAccess", cli)
         self.assertEqual(cli["editor"], "code --wait")
         self.assertEqual(cli["permissions"]["deny"], ["read_file(.env)", "write_file(.env)"])
         self.assertNotIn("toolPermission", cli)
@@ -308,14 +310,49 @@ class TemporaryHome(unittest.TestCase):
     def test_rules_and_existing_memory_survive_install(self):
         self.config.mkdir(parents=True)
         (self.config / "AGENTS.md").write_text("private existing rules")
-        topic = self.config / "memory/MEMORY.md"
-        topic.parent.mkdir()
-        topic.write_text("private existing index")
+        legacy_topic = self.config / "memory/MEMORY.md"
+        legacy_topic.parent.mkdir()
+        legacy_topic.write_text("legacy existing index")
+        new_topic = self.config / "skills/global-memory/references/MEMORY.md"
+        new_topic.parent.mkdir(parents=True)
+        new_topic.write_text("private existing index")
+        custom_skill = self.config / "skills/global-memory/SKILL.md"
+        custom_skill.write_text("custom skill wrapper")
         result = self.run_install()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.config / "AGENTS.md").read_text(), "private existing rules")
-        self.assertEqual(topic.read_text(), "private existing index")
+        self.assertEqual(legacy_topic.read_text(), "legacy existing index")
+        self.assertEqual(new_topic.read_text(), "private existing index")
+        self.assertEqual(custom_skill.read_text(), "custom skill wrapper")
         self.assertFalse((self.home / ".gemini/AGENTS.md").exists())
+
+    def test_memory_install_targets_skill_references_only_when_real_memory_exists(self):
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        skill_file = self.config / "skills/global-memory/SKILL.md"
+        refs_index = self.config / "skills/global-memory/references/MEMORY.md"
+        if verify.is_template_repo():
+            self.assertFalse(skill_file.exists())
+            self.assertFalse(refs_index.exists())
+        else:
+            self.assertTrue(skill_file.is_file())
+            self.assertTrue(refs_index.is_file())
+            self.assertFalse((self.config / "memory").exists())
+
+    def test_memory_restore_ensures_skill_wrapper_and_backup_guards_legacy(self):
+        source = self.home / "source"
+        source.mkdir()
+        (source / "MEMORY.md").write_text("# index\n", encoding="utf-8")
+        live_refs = self.config / "skills/global-memory/references"
+        legacy_dir = self.config / "memory"
+        legacy_dir.mkdir(parents=True)
+        (legacy_dir / "MEMORY.md").write_text("# legacy\n", encoding="utf-8")
+        with patch.object(memory, "LIVE_MEM", live_refs), patch.object(memory, "LEGACY_LIVE_MEM", legacy_dir), patch.object(memory, "DRY", False), patch.object(memory, "PRUNE", False):
+            with self.assertRaises(ValueError):
+                memory.sync(live_refs, self.home / "backup-out", "backup", ignore_readme=True)
+            memory.sync(source, live_refs, "restore", ignore_readme=True)
+            self.assertTrue((live_refs.parent / "SKILL.md").is_file())
+            self.assertTrue((live_refs / "MEMORY.md").is_file())
 
     def test_fresh_rules_use_common_app_cli_extension_location(self):
         result = self.run_install("--skip-memory")
@@ -630,8 +667,15 @@ class EnhancementTests(unittest.TestCase):
             "context_window": {"used_percentage": 12.0},
             "terminal_width": 70,
         })
+        pending = json.dumps({
+            "agent_state": "tool_use",
+            "tool_confirmation_pending": True,
+            "model": {"display_name": "Gemini 4 Neon"},
+            "workspace": {"current_dir": "C:/Projects/demo-app"},
+            "terminal_width": 120,
+        })
         for script_rel in ("cli/statusline.js", "cli/title.js"):
-            for payload in (rich, narrow, "", "{broken"):
+            for payload in (rich, narrow, pending, "", "{broken"):
                 res = subprocess.run(["node", str(REPO / script_rel)], input=payload, capture_output=True, text=True, encoding="utf-8")
                 self.assertEqual(res.returncode, 0, res.stderr)
                 self.assertTrue(res.stdout.strip())
@@ -639,6 +683,10 @@ class EnhancementTests(unittest.TestCase):
                     self.assertNotIn("\x1b", res.stdout)
                     self.assertEqual(len(res.stdout.strip().splitlines()), 1)
                     self.assertLessEqual(len(res.stdout.strip()), 80)
+                    if payload is pending:
+                        self.assertIn("[APPROVE]", res.stdout)
+                elif payload is pending:
+                    self.assertIn("APPROVE", res.stdout)
 
     def test_rules_and_agents_validators_catch_malformed_frontmatter(self):
         rules_dir = self.home / "rules"

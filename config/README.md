@@ -1,15 +1,16 @@
 # Configuration choices / 配置取舍
 
-Configuration reference checked on 2026-11-19 with local Desktop 2.33.0 and
-CLI 1.5.12. Compatibility depends on the installed client and account.
+Configuration reference checked on 2026-12-04 against Desktop 2.38.0,
+CLI 1.5.23, and VS Code extension 1.14.0. Compatibility depends on the installed
+client and account.
 
-于 2026-11-19 对照官方文档检查本机 Desktop 2.33.0 和 CLI 1.5.12。
+于 2026-12-04 对照官方文档核对 Desktop 2.38.0、CLI 1.5.23 与 VS Code 扩展 1.14.0。
 具体功能取决于已安装客户端和账号。
 
 | Choice / 选项 | Default install / 默认安装 | `--profile auto` (Recommended / 推荐) | `--profile turbo` |
 | --- | --- | --- | --- |
-| Permissions / 权限 | Leave unset; use host defaults / 不写入，沿用宿主默认值 | `AGENT_PERMISSION_PRESET_AUTO` + sandbox (`enableTerminalSandbox: true`) + `.env` `permissions.deny` | Fill missing unrestricted settings / 为缺失设置补充宽权限 |
-| CLI edits / CLI 文件编辑 | Host default / 宿主默认 | `agentMode: "auto"` + `editor: "code --wait"` | `accept-edits` |
+| Permissions / 权限 | Leave unset; use host defaults / 不写入，沿用宿主默认值 | `AGENT_PERMISSION_PRESET_AUTO` + sandbox (`enableTerminalSandbox: true`) + `.env` `permissions.deny` (requires Desktop 2.38.0+ / CLI 1.5.22+) | Fill missing unrestricted settings / 为缺失设置补充宽权限 |
+| CLI edits / CLI 文件编辑 | Host default / 宿主默认 | `agentMode: "auto"` + `editor: "code --wait"` (outside-workspace writes stay gated by native Auto) | `accept-edits` + `allowNonWorkspaceAccess: true` |
 | Workspace trust / 目录信任 | Empty on a fresh install / 首装为空 | Empty on a fresh install / 首装为空 | Empty on a fresh install / 首装为空 |
 | Plugins / 插件 | No bundled enablement / 不批量启用 | No bundled enablement / 不批量启用 | No bundled enablement / 不批量启用 |
 | Remote Control / 远程控制 | Leave to host and user / 由宿主和用户管理 | Leave to host and user / 由宿主和用户管理 | Leave to host and user / 由宿主和用户管理 |
@@ -34,10 +35,16 @@ Turbo 不提供普通模式的隔离；Git 护栏只检查已识别的 Git 命�
 
 Install plugins through the official Marketplace or `agy plugin` as needed.
 An `enabled` flag does not install a plugin, satisfy its variables, or authorize
-its services. Keep account configuration and MCP credentials local.
+its services. Never hand-edit `~/.gemini/config/config.json` while Antigravity
+is running; quit active clients before running `install.py` when `config.json`
+needs updates, and manage plugin lifecycle through Customizations UI or
+`agy plugin`. Keep account configuration and MCP credentials local.
 
 插件通过官方 Marketplace 或 `agy plugin` 按需安装。`enabled` 标记不等于已安装、
-已配置变量或已获得服务授权。账号配置与 MCP 凭证保留在本机。
+已配置变量或已获得服务授权。切勿在 Antigravity 运行期间绕过宿主手改
+`~/.gemini/config/config.json`；需通过 `install.py` 更新 `config.json` 前请先退出
+客户端，日常启停插件请使用 Customizations 界面或 `agy plugin`。账号配置与 MCP 凭证
+保留在本机。
 
 Host migration flags, empty permission-grant snapshots and machine hostnames are
 not portable preferences. Bundled templates omit them; the installer preserves
@@ -52,14 +59,17 @@ also leaves verbosity unset when there is no saved preference.
 CLI 保存配置时会省略默认值，安装器也沿用宿主的默认显示详细度。
 
 `verify.py --live` reports configuration tradeoffs without changing them. Its
-checks validate files and exercise the installed hook directly; they do not prove
-that a running client has reloaded, that a sandbox is available, or that MCP and
-Remote Control services work. Choose trust per project instead of pre-trusting a
-whole home directory. Keep private rules and historical memory out of the public
-template, and recheck version claims against the actual installed host.
+checks validate files and exercise the installed hook directly; run it from a
+regular host terminal (not inside an agent sandbox where `~/.gemini/config/` and
+`agy` are restricted). It does not prove that a running client has reloaded,
+that a sandbox is available, or that MCP and Remote Control services work.
+Choose trust per project instead of pre-trusting a whole home directory. Keep
+private rules and historical memory out of the public template, and recheck
+version claims against the actual installed host.
 
 `verify.py --live` 只提示配置取舍，不自动改动。它校验文件并直接测试已安装护栏，
-不证明运行中的客户端已重载、沙箱可用，或 MCP、Remote Control 服务正常。
+需在本机普通终端中执行（Agent 沙箱默认隔离 `~/.gemini/config/` 与 `agy`）。它不证明
+运行中的客户端已重载、沙箱可用，或 MCP、Remote Control 服务正常。
 目录信任按具体项目选择，避免预先信任整个用户目录。私人规则、历史记忆不进入
 公开模板；历史版本记录应以实际安装状态重新核对。
 
@@ -108,12 +118,41 @@ App、CLI、独立 IDE 与 IDE 扩展共同使用 `~/.gemini/AGENTS.md`。首次
 
 ## Desktop and CLI preferences / 桌面与终端体验
 
+Desktop 2.38.0 enables the message-box context and quota indicator setting
+(`contextUsageIndicatorEnabled: true`, included in `config.example.json`),
+adds account privacy masking (`Hide name and email`), and supports continuing
+scheduled automations in the same conversation. CLI 1.5.14–1.5.23 add
+`showThinking` (`/thinking`), live step checklists, `~/.agents/skills` discovery
+(with `~/.gemini` taking precedence on name collisions), `agy usage`, and
+`agy conversations list/clean/compact`.
+
+Desktop 2.38.0 新增消息框上下文与配额指示器（`contextUsageIndicatorEnabled: true`，
+已纳入基础模板）、账号隐私隐藏（`Hide name and email`）与定时自动化同会话续跑；
+CLI 1.5.14–1.5.23 新增 `showThinking`（`/thinking`）、实时步骤清单、`~/.agents/skills`
+跨工具技能发现（同名时 `~/.gemini` 优先）、`agy usage` 与 `agy conversations` 管理命令。
+
+Since Desktop 2.35–2.36 and CLI 1.5.14–1.5.16, `Auto` mode natively allows
+outside-workspace file reads as well as safe writes inside other VCS repositories
+or append-only additions, while keeping sensitive configuration directories
+protected. `--profile auto` therefore omits `allowNonWorkspaceAccess: true` on
+CLI so both Desktop and CLI keep the same write boundary. Relative `.env` file
+deny rules (`read_file(.env)`, `write_file(.env)`) protect against built-in file
+tools outside the terminal sandbox and require Desktop 2.38.0+ / CLI 1.5.22+
+where relative-path sandbox startup was fixed.
+
+自 Desktop 2.35–2.36 与 CLI 1.5.14–1.5.16 起，`Auto` 模式已原生放行工作区外只读以及
+其他版本控制仓库内的安全编辑或纯追加写入，同时保持敏感配置目录隔离。因此
+`--profile auto` 不再在 CLI 写入 `allowNonWorkspaceAccess: true`，使双端写保护边界
+保持一致。相对路径 `.env` 拒绝规则用于补足终端沙箱不覆盖的内置文件工具读写盲区，
+建议配合已修复相对路径沙箱启动问题的 Desktop 2.38.0+ / CLI 1.5.22+ 使用。
+
 CLI `verbosity: medium` groups activity into summaries, similar to the Desktop
-activity view. It controls presentation. Model selection and reasoning effort
-depend on the active client and account catalog.
+activity view. It controls presentation. Model selection, Orchestrator planner/
+executor pairing, and reasoning effort depend on the active client and account
+catalog.
 
 CLI 的 `verbosity: medium` 会像 Desktop 的活动视图一样分组显示，命令和回应仍可见。
-模型选择与推理强度以当前客户端及账号提供的选项为准。
+模型选择、Orchestrator 规划/执行双模型搭配与推理强度以当前客户端及账号提供的选项为准。
 
 `verify.py --live` compares the configured Turbo baseline, explicit allow or
 deny for outside-workspace access, supported artifact review settings,
@@ -129,24 +168,22 @@ settings after an upgrade.
 产物审阅、忙时排队、通知和 AI 额度偏好。终端铃声、项目覆盖、细粒度权限与账号
 策略由各自宿主控制。CLI 从 1.5.7 起，在满足条件时可为未指定模式的会话选择 Auto。
 普通安装沿用宿主默认值，显式 Turbo 档使用 `accept-edits`。升级后可通过客户端
-的本地配置视图中读回实际设置。
+的本地配置视图读回实际设置。
 
 ## Modular rules, custom subagents & CLI scripts / 模块化规则、子智能体与 CLI 脚本
 
+- **Progressive global memory via Skill references (`~/.gemini/config/skills/global-memory/references/`)**: Antigravity 2.36+ enforces a hardcoded protection boundary over non-standard subfolders inside `~/.gemini/config/` (blocking `read_file` on `~/.gemini/config/memory/`). When a private derivative repo contains real memory files, `install.py` and `memory.py` install them under `skills/global-memory/references/` with a minimal `SKILL.md` wrapper; installing directly from this public template creates no empty skill shell.
 - **Modular rules (`rules/*.md`)**: Uses YAML `trigger: model_decision` for progressive loading instead of inflating always-on `AGENTS.md` context. Includes `workflow-routing.md` for slash-command-free orchestration, with an explicit retirement notice once a host-level capability coordinator takes over.
 - **Custom subagents (`agents/*.md`)**: Defines focused `fast-scout`, `strict-reviewer`, and `test-verifier` roles following official frontmatter defaults without brittle tool-name allowlists.
-- **CLI status line & title (`cli/statusline.js`, `cli/title.js`)**: Zero-dependency Node.js scripts enabled in `cli-settings.example.json` alongside `"pickerGrouping": "grouped"`, `"historySize": 5000`, and `"clearScrollbackOnResize": false`. Existing user settings always take precedence during merge.
-- **Context-budget hygiene for extensions**: Keep only complementary, actively used plugins and lazy-loaded MCP servers enabled permanently; avoid installing duplicate marketplace plugins for services already configured as MCP servers or redundant browser drivers alongside built-in browser tools.
-
-- **模块化规则 (`rules/*.md`)**：通过 YAML `trigger: model_decision` 实现按需渐进加载，避免将细则全部塞进常驻 `AGENTS.md` 占用上下文预算。其中 `workflow-routing.md` 提供免手敲 `/` 自动调度，并声明了在宿主动态编排插件接管后的明确退役条件。
-- **全局自定义子智能体 (`agents/*.md`)**：预置只读侦察、独立审查与回归验收三类专精角色，遵循官方 frontmatter 规范。
-- **CLI 状态栏与动态标题 (`cli/statusline.js`, `cli/title.js`)**：零依赖跨平台 Node.js 脚本，在 `cli-settings.example.json` 中配合 `"pickerGrouping": "grouped"`、`"historySize": 5000` 与 `"clearScrollbackOnResize": false`；合并时用户本机已有配置始终优先。
-- **扩展生态与上下文预算原则**：常驻仅保留职责互补、低开销的插件与懒加载 MCP 服务，避免在已有 MCP（如文档/浏览器服务）的同时重复安装同功能市场插件，从而控制每轮上下文开销。
+- **CLI status line & title (`cli/statusline.js`, `cli/title.js`)**: Zero-dependency Node.js scripts enabled in `cli-settings.example.json` alongside `"pickerGrouping": "grouped"`, `"historySize": 5000`, and `"clearScrollbackOnResize": false`, surfacing `APPROVE` prompts when `tool_confirmation_pending` is true. Existing user settings always take precedence during merge.
+- **Context-budget hygiene for extensions**: All active skills, custom subagents, workflows, and MCP tools share a 20,000-token customization budget. Keep complementary plugins and lazy-loaded MCP servers (tunable via `enabledTools`/`disabledTools`/`timeoutSeconds`), avoid duplicate marketplace plugins for services already configured as MCP servers, and use plugin UI toggles or `~/.gemini/config/skills.json` `exclude` entries to trim unused multi-host skills without altering shared sources.
 - **No synchronous `Stop` git-push Hook**: Antigravity executes `command` Hooks synchronously on the agent loop (30s timeout). Running network `git push` inside `Stop` would stall or fail turns offline, so memory/knowledge backups remain explicit via `scripts/memory.py --backup` and `scripts/knowledge.py --backup`.
 
-- **模块化规则 (`rules/*.md`)**：通过 YAML `trigger: model_decision` 实现按需渐进加载，避免将细则全部塞进常驻 `AGENTS.md` 占用上下文预算。
+- **基于官方 Skill 目录的渐进式全局记忆 (`~/.gemini/config/skills/global-memory/references/`)**：Antigravity 2.36+ 对 `~/.gemini/config/` 下的非官方子目录实施硬编码系统保护（`read_file` 访问 `~/.gemini/config/memory/` 会被直接拒绝）。私有派生仓含真实记忆文件时，`install.py` 与 `memory.py` 会将其安装至 `skills/global-memory/references/` 并配极简 `SKILL.md` 入口；直接使用公开模板安装不会生成空壳 Skill。
+- **模块化规则 (`rules/*.md`)**：通过 YAML `trigger: model_decision` 实现按需渐进加载，避免将细则全部塞进常驻 `AGENTS.md` 占用上下文预算。其中 `workflow-routing.md` 提供免手敲 `/` 自动调度，并声明了在宿主动态编排插件接管后的明确退役条件。
 - **全局自定义子智能体 (`agents/*.md`)**：预置只读侦察、独立审查与回归验收三类专精角色，遵循官方 frontmatter 规范。
-- **CLI 状态栏与动态标题 (`cli/statusline.js`, `cli/title.js`)**：零依赖跨平台 Node.js 脚本，配合 `"pickerGrouping": "grouped"` 提升多工作区终端体验；合并时用户本机已有配置始终优先。
+- **CLI 状态栏与动态标题 (`cli/statusline.js`, `cli/title.js`)**：零依赖跨平台 Node.js 脚本，在 `cli-settings.example.json` 中配合 `"pickerGrouping": "grouped"`、`"historySize": 5000` 与 `"clearScrollbackOnResize": false`，并在 `tool_confirmation_pending` 为真时突出显示 `APPROVE` 审批提醒；合并时用户本机已有配置始终优先。
+- **扩展生态与 20,000-token 上下文预算原则**：所有启用的技能、自定义子智能体、工作流与 MCP 工具共享 20,000-token 定制预算。建议保留职责互补的插件与懒加载 MCP（可按需使用 `enabledTools`/`disabledTools`/`timeoutSeconds`），避免与已有 MCP 重复安装同功能市场插件；需在 Antigravity 内单向裁剪多宿主共享技能时，优先使用 Customizations 开关或 `~/.gemini/config/skills.json` 的 `exclude` 过滤。
 - **刻意不在同步 `Stop` Hook 中自动联网 `git push`**：Antigravity 的命令型 Hook 同步阻塞主循环，网络波动会直接卡住每轮收尾，因此记忆与知识库同步继续走显式 `memory.py --backup` 与密钥扫描校验。
 
 - [Desktop and CLI release notes / 版本记录](https://antigravity.google/docs/changelog)

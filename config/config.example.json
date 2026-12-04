@@ -1,6 +1,7 @@
 {
   "plugins": {},
   "userSettings": {
+    "contextUsageIndicatorEnabled": true,
     "conversationWidth": "CONVERSATION_WIDTH_WIDE",
     "enableNotificationsForSpecialEvents": true,
     "enableSoundsForSpecialEvents": false,

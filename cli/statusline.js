@@ -74,6 +74,9 @@ function render(data) {
   const stateKey = typeof data?.agent_state === 'string' ? data.agent_state : 'idle';
   const [label, stateColor] = STATE_BADGES[stateKey] || [stateKey.toUpperCase(), ANSI.dim];
   const parts = [`${ANSI.bold}${stateColor}${label}${ANSI.reset}`];
+  if (data?.tool_confirmation_pending === true) {
+    parts.push(`${ANSI.bold}${ANSI.yellow}APPROVE${ANSI.reset}`);
+  }
 
   const modelName = data?.model?.display_name || data?.model?.id;
   if (typeof modelName === 'string' && modelName.trim()) {

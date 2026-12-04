@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Sync Antigravity progressive-disclosure global memory (~/.gemini/config/memory/ <-> repo/memory/).
+"""Sync Antigravity progressive-disclosure global memory (~/.gemini/config/skills/global-memory/references/ <-> repo/memory/).
 
 Usage:
-  python -B scripts/memory.py --backup            # copy live ~/.gemini/config/memory/*.md -> repo/memory/
-  python -B scripts/memory.py --restore           # copy repo/memory/*.md -> live ~/.gemini/config/memory/
+  python -B scripts/memory.py --backup            # copy live references/*.md -> repo/memory/
+  python -B scripts/memory.py --restore           # copy repo/memory/*.md -> live references/ (and ensure SKILL.md)
   python -B scripts/memory.py --status            # compare live vs repo memory files
   python -B scripts/memory.py --backup --dry-run  # preview without writing
   python -B scripts/memory.py --restore --prune   # 显式删除目标中源快照未包含的记忆
@@ -19,9 +19,44 @@ from safety import is_template_repo, require_contained, scan_files
 
 REPO = Path(__file__).resolve().parent.parent
 REPO_MEM = REPO / "memory"
-LIVE_MEM = Path.home() / ".gemini" / "config" / "memory"
+LIVE_MEM = Path.home() / ".gemini" / "config" / "skills" / "global-memory" / "references"
+LEGACY_LIVE_MEM = Path.home() / ".gemini" / "config" / "memory"
 DRY = "--dry-run" in sys.argv[1:]
 PRUNE = "--prune" in sys.argv[1:]
+
+GLOBAL_MEMORY_SKILL_MD = """---
+name: global-memory
+description: 按需检索个人跨会话全局记忆索引与主题切片。当任务涉及具体项目背景、本机环境、历史排障或既往协作偏好时使用；独立小问题无需触发。
+---
+
+# 全局记忆按需检索协议
+
+1. 先读取本目录内的 `references/MEMORY.md` 获取主题索引。
+2. 仅读取与当前任务直接相关的主题文件（`references/<topic>.md`），禁止全量批量加载。
+3. 实际仓库现状、已安装版本、当次验证结果与用户最新指令始终优先于历史记忆。
+4. 仅在用户明确要求维护记忆时更新对应主题与索引，切勿写入凭据、密钥或本机敏感令牌。
+"""
+
+
+def ensure_memory_skill(live_mem: Path, dry: bool = False, preserve: bool = True) -> bool:
+    """确保 global-memory 技能入口 SKILL.md 存在，使 references/ 位于宿主放行的官方 skills 白名单路径内。"""
+    skill_dir = live_mem.parent
+    skill_file = skill_dir / "SKILL.md"
+    if skill_dir.exists():
+        require_contained(skill_file, skill_dir)
+    if skill_file.exists():
+        if preserve:
+            return False
+        if skill_file.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n") == GLOBAL_MEMORY_SKILL_MD:
+            return False
+    if dry:
+        print(f"  [dry-run] would write: {skill_file}")
+        return True
+    skill_dir.mkdir(parents=True, exist_ok=True)
+    require_contained(skill_file, skill_dir)
+    skill_file.write_text(GLOBAL_MEMORY_SKILL_MD, encoding="utf-8", newline="\n")
+    print(f"  ensured skill wrapper: {skill_file}")
+    return True
 
 def _scan_secrets(folder: Path) -> list[str]:
     return scan_files(_md_files(folder, ignore_readme=True))
@@ -63,11 +98,25 @@ def status() -> None:
             print(f"  ~ differs:      {name}")
             diff += 1
     print(f"Summary: {same} identical, {diff} modified, {only_live} only-live, {only_repo} only-repo.")
+    if live and not (LIVE_MEM.parent / "SKILL.md").is_file():
+        print("Note: missing global-memory SKILL.md wrapper; run memory.py --restore or install.py to create it.")
+    legacy_files = _md_files(LEGACY_LIVE_MEM, ignore_readme=True)
+    if legacy_files:
+        print(
+            f"Note: legacy ~/.gemini/config/memory/ still holds {len(legacy_files)} file(s) "
+            "(blocked by Antigravity 2.36+ hardcoded protection boundary). "
+            "Verify skills/global-memory/references/ before removing the legacy folder."
+        )
 
 
 def sync(src: Path, dst: Path, direction: str, ignore_readme: bool = False) -> None:
     tag = "[dry-run] " if DRY else ""
     if not src.exists():
+        if direction == "backup" and src == LIVE_MEM and _md_files(LEGACY_LIVE_MEM, ignore_readme=True):
+            raise ValueError(
+                "Live memory directory skills/global-memory/references/ does not exist yet while legacy "
+                "~/.gemini/config/memory/ still has files; migrate first before backing up."
+            )
         print(f"  ({src} does not exist — nothing to {direction})")
         return
     if direction == "backup":
@@ -81,6 +130,11 @@ def sync(src: Path, dst: Path, direction: str, ignore_readme: bool = False) -> N
     src_files = _md_files(src, ignore_readme=ignore_readme)
     dst_files = _md_files(dst, ignore_readme=True)
     if not src_files:
+        if direction == "backup" and src == LIVE_MEM and _md_files(LEGACY_LIVE_MEM, ignore_readme=True):
+            raise ValueError(
+                "Live memory directory skills/global-memory/references/ is empty while legacy "
+                "~/.gemini/config/memory/ still has files; migrate first before backing up."
+            )
         print(f"  (no memory files in {src} — nothing to {direction})")
         return
 
@@ -89,6 +143,8 @@ def sync(src: Path, dst: Path, direction: str, ignore_readme: bool = False) -> N
 
     if not DRY:
         dst.mkdir(parents=True, exist_ok=True)
+    if direction == "restore" and dst.name == "references" and dst.parent.name == "global-memory":
+        ensure_memory_skill(dst, dry=DRY, preserve=True)
     copied = 0
     for name, f in src_files.items():
         target = dst / name

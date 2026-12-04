@@ -229,7 +229,7 @@ def main() -> None:
                 for linked in re.findall(r"\]\((?:[^)\s#]*/)?([A-Za-z0-9._\-]+\.md)(?:#[^)\s]*)?\)", mem_index_text):
                     if not (REPO / "memory" / linked).exists():
                         errs.append(f"AGENTS.md Global Memory Index references non-existent stale file: {linked}")
-            for linked in re.findall(r"\.gemini/config/memory/([A-Za-z0-9._\-]+\.md)", agents_text):
+            for linked in re.findall(r"\.gemini/config/(?:skills/global-memory/references|memory)/([A-Za-z0-9._\-]+\.md)", agents_text):
                 if not (REPO / "memory" / linked).exists():
                     errs.append(f"AGENTS.md references non-existent stale memory file: {linked}")
 
@@ -390,6 +390,13 @@ def validate_cli_scripts(repo: Path) -> list[str]:
         "task_count": 1,
         "terminal_width": 120,
     }, ensure_ascii=False)
+    pending_sample = json.dumps({
+        "agent_state": "tool_use",
+        "tool_confirmation_pending": True,
+        "model": {"display_name": "Gemini 4 Neon", "effort": "high"},
+        "workspace": {"current_dir": "/tmp/测试项目"},
+        "terminal_width": 120,
+    }, ensure_ascii=False)
     for rel in ("cli/statusline.js", "cli/title.js"):
         script = repo / rel
         if not script.exists():
@@ -399,14 +406,18 @@ def validate_cli_scripts(repo: Path) -> list[str]:
             if chk.returncode != 0:
                 errs.append(f"JavaScript syntax error in {rel}: {chk.stderr.strip()}")
                 continue
-            for case_name, payload in (("sample", sample), ("empty", ""), ("invalid", "{broken")):
+            for case_name, payload in (("sample", sample), ("pending", pending_sample), ("empty", ""), ("invalid", "{broken")):
                 res = subprocess.run(["node", str(script)], input=payload, capture_output=True, text=True, encoding="utf-8", timeout=5)
                 if res.returncode != 0 or not res.stdout.strip():
                     errs.append(f"{rel} ({case_name}) must exit 0 with non-empty output")
-                if rel == "cli/title.js" and case_name == "sample":
+                if rel == "cli/title.js" and case_name in ("sample", "pending"):
                     out = res.stdout.rstrip("\r\n")
                     if "\x1b" in out or "\n" in out or len(out) > 80:
                         errs.append(f"{rel} output must be single-line plain text <= 80 chars without ANSI escapes")
+                    if case_name == "pending" and "[APPROVE]" not in out:
+                        errs.append(f"{rel} must surface [APPROVE] when tool_confirmation_pending is true")
+                if rel == "cli/statusline.js" and case_name == "pending" and "APPROVE" not in res.stdout:
+                    errs.append(f"{rel} must surface APPROVE badge when tool_confirmation_pending is true")
         except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
             errs.append(f"Failed validating {rel}: {exc}")
     return errs
@@ -554,6 +565,12 @@ def verify_live() -> list[str]:
         errs.extend(validate_rules_dir(root / "config/rules", "live rules"))
     if (root / "config/agents").is_dir():
         errs.extend(validate_agents_dir(root / "config/agents", "live agents"))
+    live_mem_refs = root / "config/skills/global-memory/references"
+    if (live_mem_refs / "MEMORY.md").is_file() and not (live_mem_refs.parent / "SKILL.md").is_file():
+        print("Configuration note: global-memory references exist without SKILL.md; run memory.py --restore to restore the skill wrapper.")
+    legacy_mem_dir = root / "config/memory"
+    if legacy_mem_dir.is_dir() and any(legacy_mem_dir.glob("*.md")):
+        print("Configuration note: Legacy ~/.gemini/config/memory/ still has files (blocked by Antigravity 2.36+ hardcoded protection); verify migration to skills/global-memory/references/ before removing it.")
     try:
         hooks, _ = read_object(root / "config/hooks.json")
         validate_hooks(hooks)

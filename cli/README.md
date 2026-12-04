@@ -2,8 +2,8 @@
 
 本目录放置零第三方依赖的跨平台 Node.js 脚本，供 `agy` CLI 的 `statusLine` 与 `title` 配置使用（安装器会自动复制 `.js` 脚本并跳过本 `README.md`）：
 
-- `statusline.js`：读取标准输入的会话 JSON 载荷，渲染状态徽章、当前模型与思考档位、上下文占用进度条、工作区目录短名、VCS 标记与活跃子任务计数；支持按 `terminal_width` 自适应缩略。
-- `title.js`：输出不含 ANSI 转义序列或控制字符的单行纯文本窗口标题（如 `[RUN] YIYUAN-Accord - Gemini 4 Neon`）。
+- `statusline.js`：读取标准输入的会话 JSON 载荷，渲染状态徽章、`tool_confirmation_pending` 审批提醒（`APPROVE`）、当前模型与思考档位、上下文占用进度条、工作区目录短名、VCS 标记与活跃子任务计数；支持按 `terminal_width` 自适应缩略。
+- `title.js`：输出不含 ANSI 转义序列或控制字符的单行纯文本窗口标题（如 `[RUN] YIYUAN-Accord - Gemini 4 Neon`，等待工具审批时切换为 `[APPROVE]`）。
 
 ## 协议与容错
 

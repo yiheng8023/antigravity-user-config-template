@@ -15,6 +15,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
+from memory import ensure_memory_skill
 from safety import require_contained
 
 REPO = Path(__file__).resolve().parent.parent
@@ -38,8 +39,8 @@ CLI_ENUMS = {
 CLI_BOOLEANS = (
     "allowNonWorkspaceAccess", "clearScrollbackOnResize", "copyOnSelect",
     "disableSlashCommands", "enableTerminalSandbox", "hideActiveItems",
-    "notifications", "showFeedbackSurvey", "showTips", "useG1Credits",
-    "useTerminalCursor", "vimInsertFirst",
+    "notifications", "showFeedbackSurvey", "showThinking", "showTips",
+    "useG1Credits", "useTerminalCursor", "vimInsertFirst",
 )
 PROFILE_TEMPLATES = {
     "auto": {
@@ -352,7 +353,21 @@ def main() -> None:
             copy_dir(REPO / "cli", cli_dir, args.dry_run)
         copy_dir(REPO / "hooks", config_dir / "hooks", args.dry_run)
         if not (args.skip_rules or args.skip_memory):
-            copy_dir(REPO / "memory", config_dir / "memory", args.dry_run, preserve=True)
+            repo_mem = REPO / "memory"
+            has_real_memory = repo_mem.is_dir() and any(
+                item.is_file()
+                and item.name != "README.md"
+                and not item.name.endswith(".lock")
+                and ".bak" not in item.name
+                for item in repo_mem.rglob("*")
+            )
+            if has_real_memory:
+                live_mem = config_dir / "skills/global-memory/references"
+                copy_dir(repo_mem, live_mem, args.dry_run, preserve=True)
+                ensure_memory_skill(live_mem, dry=args.dry_run, preserve=True)
+                legacy_mem = config_dir / "memory"
+                if legacy_mem.is_dir() and any(legacy_mem.glob("*.md")):
+                    print("  note: legacy ~/.gemini/config/memory/ still exists; verify migration to skills/global-memory/references/ before removing it")
             for app in ("antigravity", "antigravity-cli"):
                 copy_dir(REPO / "knowledge", home / ".gemini" / app / "knowledge", args.dry_run, preserve=True)
         for result, (_, _, target, original) in zip(results, prepared):
@@ -361,7 +376,7 @@ def main() -> None:
         refs = sorted(set(re.findall(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", json.dumps({k: results[1]["mcpServers"][k] for k in added}))))
         if refs:
             print("Set these environment variables locally: " + ", ".join(refs))
-        print("Done. Restart Antigravity / agy to load updated hooks.")
+        print("Done. Quit running clients before modifying config.json, and restart Antigravity / agy to load updated hooks and settings.")
     except (ValueError, OSError) as exc:
         parser.exit(1, f"Installation stopped: {exc}\n")
 

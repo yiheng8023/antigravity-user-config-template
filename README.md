@@ -41,8 +41,8 @@ The template may be public. Your real configuration repository should remain pri
 - `agents/`: global custom subagents (`~/.gemini/config/agents/*.md`)
 - `cli/`: cross-platform `statusline.js` and `title.js` scripts for `agy` CLI
 - `hooks.json` & `hooks/git-guard.js`: `PreToolUse` safety guardrail for terminal git commands
-- `memory/README.md` & `knowledge/README.md`: placeholders for progressive-disclosure global memory (`~/.gemini/config/memory/`) and UI knowledge items (`~/.gemini/antigravity/knowledge/`)
-- `config/config.example.json` & `config/config.auto.example.json`: portable display preferences and opt-in Auto permission + sandbox template
+- `memory/README.md` & `knowledge/README.md`: placeholders for progressive-disclosure global memory (`~/.gemini/config/skills/global-memory/references/`) and UI knowledge items (`~/.gemini/antigravity/knowledge/`)
+- `config/config.example.json` & `config/config.auto.example.json`: portable display preferences (incl. `contextUsageIndicatorEnabled`) and opt-in Auto permission + sandbox template
 - `config/mcp_config.example.json`: sanitized `~/.gemini/config/mcp_config.json` template
 - `config/cli-settings.example.json` & `config/cli-settings.auto.example.json`: portable CLI preferences (grouped picker, `historySize`, `statusLine`/`title`, and opt-in Auto mode + `.env` deny rules) with no pre-trusted directories
 - `scripts/install.py`, `scripts/verify.py`, `scripts/clean.py`, `scripts/memory.py`, `scripts/knowledge.py`: cross-platform installer (`--dry-run`, `--skip-rules`, `--skip-memory`), zero-leftover artifact & secret-scanning verifier, stale crash-log cleaner (`--runtime`), and memory/knowledge sync tools
@@ -77,10 +77,11 @@ python -B scripts/verify.py --live
 ```
 
 Python 3.10+ and Node.js are required. GitHub CI runs on Windows, macOS, and Linux.
-`--live` checks local JSON, directly tests the installed Git guard, and detects an
+`--live` (run from a regular host terminal outside an agent sandbox) checks local JSON, directly tests the installed Git guard, and detects an
 older `agy` selected by PATH. Configuration notes describe broad permission and
 trust choices without changing them. Update the selected installation through its
-official updater rather than adding a duplicate PATH entry. Restart existing clients to reload hooks;
+official updater rather than adding a duplicate PATH entry. Quit running Antigravity
+clients before applying `config.json` changes, and restart clients to reload hooks;
 these direct checks do not establish that a running session has reloaded.
 See [hook scope](hooks/README.md) and [version changes](CHANGELOG.md).
 

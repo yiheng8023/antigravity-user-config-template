@@ -39,7 +39,9 @@ function sanitizePlain(value) {
  */
 function formatTitle(data) {
   const stateKey = typeof data?.agent_state === 'string' ? data.agent_state : 'idle';
-  const state = STATE_ICONS[stateKey] || sanitizePlain(stateKey).toUpperCase() || 'READY';
+  const state = data?.tool_confirmation_pending === true
+    ? 'APPROVE'
+    : (STATE_ICONS[stateKey] || sanitizePlain(stateKey).toUpperCase() || 'READY');
 
   const rawDir = data?.workspace?.current_dir || data?.workspace?.project_dir || data?.cwd || '';
   const dir = sanitizePlain(path.basename(String(rawDir).replace(/[\\/]+$/, '')));
