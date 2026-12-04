@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- 补齐旧版全局记忆迁移、规则路径更新和技能入口修复。备份会拦截未核对的旧记忆，清理前检查源索引及其主题。CLI 状态栏在窄窗口优先保留审批提示。
+## v1.2.0 — 2026-12-04
 
+- 补齐旧版全局记忆迁移、规则路径更新和技能入口修复。备份会拦截未核对的旧记忆，清理前检查源索引及其主题。CLI 状态栏在窄窗口优先保留审批提示。
 - 适配 Antigravity Desktop 2.38.0、CLI 1.5.23 与 VS Code 扩展 1.14.0：将渐进式全局记忆同步目标由受 2.36+ 硬编码保护的 `~/.gemini/config/memory/` 迁至官方放行的 `~/.gemini/config/skills/global-memory/references/`（私仓含真实记忆时自动生成 `SKILL.md` 入口，公开模板不生成空壳 Skill）。
 - 同步元指导至 `YIYUAN-CALIBRATION` 最新定稿（提交 `31cb607`，2026-12-01 `AI 协作与机器原生编译版`），更新 `AGENTS.md` 与 `config/meta-guidance.json`。
 - 基础桌面模板新增 `contextUsageIndicatorEnabled: true`。CLI Auto 首装沿用宿主的跨工作区访问默认值，升级保留已有权限设置。`install.py` 补录 CLI 1.5.14+ 的 `showThinking` 布尔校验，状态栏和窗口标题增加待审批提示。
