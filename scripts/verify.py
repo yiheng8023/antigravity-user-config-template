@@ -29,7 +29,6 @@ EXPECTED_BASE = [
     "rules/verification-and-hygiene.md",
     "rules/windows-shell-safety.md",
     "rules/git-collaboration-hygiene.md",
-    "rules/workflow-routing.md",
     "agents/fast-scout.md",
     "agents/strict-reviewer.md",
     "agents/test-verifier.md",
@@ -206,8 +205,6 @@ def main() -> None:
                 pass
     else:
         # Private repo checks
-        if not (REPO / "rules" / "explicit-skills-bridge.md").exists():
-            errs.append("missing: rules/explicit-skills-bridge.md")
         if not (REPO / "memory" / "MEMORY.md").exists():
             errs.append("missing: memory/MEMORY.md")
         else:
@@ -437,14 +434,17 @@ def verify_guidance(repo: Path, source_root: Path | None = None, rules_path: Pat
         if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise ValueError("invalid source digest")
         rules = (rules_path if rules_path is not None else repo / "AGENTS.md").read_text(encoding="utf-8-sig")
-        blocks = re.findall(r"<!-- META_GUIDANCE_START -->(.*?)<!-- META_GUIDANCE_END -->", rules, re.DOTALL)
-        if len(blocks) != 1 or rules.count("<!-- META_GUIDANCE_START -->") != 1 or rules.count("<!-- META_GUIDANCE_END -->") != 1:
-            raise ValueError("expected exactly one bounded meta-guidance block")
+        has_start = "<!-- META_GUIDANCE_START -->" in rules
+        has_end = "<!-- META_GUIDANCE_END -->" in rules
         def text_digest(text: str) -> str:
             normalized = text.replace("\r\n", "\n").strip() + "\n"
             return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
-        if text_digest(blocks[0]) != digest:
-            raise ValueError("embedded AI guidance differs from the pinned source")
+        if has_start or has_end:
+            blocks = re.findall(r"<!-- META_GUIDANCE_START -->(.*?)<!-- META_GUIDANCE_END -->", rules, re.DOTALL)
+            if len(blocks) != 1 or rules.count("<!-- META_GUIDANCE_START -->") != 1 or rules.count("<!-- META_GUIDANCE_END -->") != 1:
+                raise ValueError("expected exactly one bounded meta-guidance block")
+            if text_digest(blocks[0]) != digest:
+                raise ValueError("embedded AI guidance differs from the pinned source")
         if source_root is not None:
             source = source_root / expected["sourcePath"]
             if text_digest(source.read_text(encoding="utf-8-sig")) != digest:
@@ -528,7 +528,11 @@ def verify_live() -> list[str]:
     guidance_errors = verify_guidance(REPO, rules_path=root / "AGENTS.md")
     errs.extend(guidance_errors)
     if not guidance_errors:
-        print("Live meta-guidance matches the pinned AI source.")
+        live_rules_text = (root / "AGENTS.md").read_text(encoding="utf-8-sig")
+        if "<!-- META_GUIDANCE_START -->" in live_rules_text:
+            print("Live meta-guidance matches the pinned AI source.")
+        else:
+            print("Live AGENTS.md delegates shared meta-guidance to an active plugin or host instruction.")
     for rel, sections in [
         ("config/config.json", {"plugins": dict, "userSettings": dict}),
         ("config/mcp_config.json", {"mcpServers": dict}),

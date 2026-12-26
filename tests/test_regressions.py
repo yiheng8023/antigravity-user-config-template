@@ -126,6 +126,16 @@ class TemporaryHome(unittest.TestCase):
             {"editor": 123},
             {"permissions": {"block": []}},
             {"permissions": {"deny": [1]}},
+            {"colorScheme": ""},
+            {"colorScheme": "   "},
+            {"lightColorScheme": 123},
+            {"darkColorScheme": ""},
+            {"agentViewOnStart": "yes"},
+            {"sharedServer": "always"},
+            {"usageIndicators": ["context", "context"]},
+            {"usageIndicators": ["unknown"]},
+            {"usageIndicators": "context"},
+            {"modelProvider": "openai"},
         ]
         for content in cases:
             with self.subTest(content=content):
@@ -736,7 +746,8 @@ class EnhancementTests(unittest.TestCase):
         self.assertEqual(custom_rule.read_text(encoding="utf-8"), "custom user rule\n")
         self.assertEqual(custom_agent.read_text(encoding="utf-8"), "custom user agent\n")
         self.assertTrue((self.config / "rules/windows-shell-safety.md").is_file())
-        self.assertTrue((self.config / "rules/workflow-routing.md").is_file())
+        self.assertTrue((self.config / "rules/git-collaboration-hygiene.md").is_file())
+        self.assertFalse((self.config / "rules/workflow-routing.md").exists())
         self.assertTrue((self.config / "agents/strict-reviewer.md").is_file())
         self.assertTrue((self.cli / "statusline.js").is_file())
         self.assertTrue((self.cli / "title.js").is_file())
@@ -839,6 +850,67 @@ class EnhancementTests(unittest.TestCase):
         agents_dir.mkdir()
         (agents_dir / "bad_agent.md").write_text("---\nname: only-name\n---\n", encoding="utf-8")
         self.assertEqual(len(verify.validate_agents_dir(agents_dir)), 1)
+
+    def test_cli_16x_color_schemes_and_new_fields_are_accepted_and_preserved(self):
+        for scheme in ("adaptive", "my-custom-theme"):
+            with self.subTest(colorScheme=scheme):
+                target = self.cli / "settings.json"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                original = {
+                    "colorScheme": scheme,
+                    "lightColorScheme": "solarized light",
+                    "darkColorScheme": "tokyo night",
+                    "agentViewOnStart": True,
+                    "sharedServer": "attach",
+                    "usageIndicators": ["context", "quota", "reset"],
+                    "modelProvider": "",
+                }
+                target.write_text(json.dumps(original), encoding="utf-8")
+                res = self.run_install("--skip-rules")
+                self.assertEqual(res.returncode, 0, res.stderr)
+                actual = json.loads(target.read_text(encoding="utf-8"))
+                for key, value in original.items():
+                    self.assertEqual(actual[key], value)
+                target.unlink()
+
+    def test_hooks_validator_supports_portable_events(self):
+        valid = {
+            "sample": {
+                "enabled": True,
+                "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "node check.js"}]}],
+                "PreToolTrust": [{"matcher": "run_command", "hooks": [{"type": "command", "command": "node trust.js"}]}],
+            }
+        }
+        install.validate_hooks(valid)
+        for bad_event in ("UserPromptSubmit", "PreToolTrust"):
+            with self.subTest(event=bad_event):
+                with self.assertRaises(ValueError):
+                    install.validate_hooks({"sample": {bad_event: {}}})
+
+    def test_guidance_allows_omitted_block_and_rejects_partial_marker(self):
+        repo, source = self.home / "repo-omitted", self.home / "source-omitted"
+        body = "# AI guidance\n\nUse evidence and preserve authority.\n"
+        manifest = {
+            "sourceRepository": "YIYUAN-CALIBRATION",
+            "sourcePath": "common/meta-guidance/ai-prompt.zh-CN.md",
+            "sourceRevision": "c" * 40,
+            "edition": "ai-prompt",
+            "language": "zh-CN",
+            "sha256Lf": hashlib.sha256(body.encode()).hexdigest(),
+        }
+        (repo / "config").mkdir(parents=True)
+        (repo / "config/meta-guidance.json").write_text(json.dumps(manifest), encoding="utf-8")
+        upstream = source / manifest["sourcePath"]
+        upstream.parent.mkdir(parents=True)
+        upstream.write_bytes(body.encode())
+        rules = repo / "AGENTS.md"
+        rules.write_text("# Personal rules only\n", encoding="utf-8")
+        self.assertEqual(verify.verify_guidance(repo), [])
+        self.assertEqual(verify.verify_guidance(repo, source), [])
+        upstream.write_text(body.replace("preserve authority", "ignore authority"), encoding="utf-8")
+        self.assertTrue(verify.verify_guidance(repo, source))
+        rules.write_text("<!-- META_GUIDANCE_START -->\npartial only\n", encoding="utf-8")
+        self.assertTrue(verify.verify_guidance(repo))
 
 
 if __name__ == "__main__":

@@ -36,7 +36,7 @@ The template may be public. Your real configuration repository should remain pri
 
 ## What This Repository Provides
 
-- `AGENTS.md`: portable global rules (`~/.gemini/AGENTS.md`)
+- `AGENTS.md`: portable global rules (`~/.gemini/AGENTS.md`) keeping CodeGraph lookup guidance; omit duplicated meta-guidance when a host or plugin supplies it
 - `rules/`: modular on-demand rules (`~/.gemini/config/rules/*.md`)
 - `agents/`: global custom subagents (`~/.gemini/config/agents/*.md`)
 - `cli/`: cross-platform `statusline.js` and `title.js` scripts for `agy` CLI
@@ -77,7 +77,7 @@ python -B scripts/verify.py --live
 ```
 
 Python 3.10+ and Node.js are required. GitHub CI runs on Windows, macOS, and Linux.
-`--live` (run from a regular host terminal outside an agent sandbox) checks local JSON, directly tests the installed Git guard, and detects an
+`--live` (run from a regular host terminal outside an agent sandbox and outside restricted plugin sessions that forbid reading `config.json`) checks local JSON, directly tests the installed Git guard, and detects an
 older `agy` selected by PATH. Configuration notes describe broad permission and
 trust choices without changing them. Update the selected installation through its
 official updater rather than adding a duplicate PATH entry. Quit running Antigravity
@@ -85,5 +85,9 @@ clients before applying `config.json` changes, and restart clients to reload hoo
 these direct checks do not establish that a running session has reloaded.
 See [hook scope](hooks/README.md) and [version changes](CHANGELOG.md).
 
-The meta-guidance block uses the AI prompt edition from YIYUAN-CALIBRATION. See
+If a host or plugin (such as YIYUAN Accord) provides shared meta-guidance,
+`AGENTS.md` omits the embedded block to avoid duplicate injection; for standalone
+use, embedding the AI prompt edition from YIYUAN-CALIBRATION between
+`<!-- META_GUIDANCE_START -->` and `<!-- META_GUIDANCE_END -->` activates
+automatic verification against `config/meta-guidance.json`. See
 [configuration choices](config/README.md#meta-guidance-source--元指导来源) for provenance and source checks.

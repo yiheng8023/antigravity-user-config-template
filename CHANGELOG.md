@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### v1.3.0 候选准备（待发布）
+
+- 退役并移除过渡规则 `rules/workflow-routing.md`，并同步从 `AGENTS.md` 移除重复嵌入的元指导标记块（模板不绑定特定插件；宿主或插件提供共享指导时无需重复，独立嵌入仍支持校验）。
+- 将 `scripts/verify.py` 的 `verify_guidance()` 升级为条件校验：含成对 `META_GUIDANCE_START`/`META_GUIDANCE_END` 时严格校验固定摘要，双标记同时省略时直接放行，孤立标记报错，`--guidance-source` 继续核验上游漂移。
+- 修复 `scripts/install.py` 中 `colorScheme` 固定枚举误拒 `adaptive` 与自定义 `/theme` 名称的问题；补齐 CLI `1.5.23–1.6.4` 字段校验（`lightColorScheme`、`darkColorScheme`、`modelProvider`、`agentViewOnStart`、`sharedServer`、`usageIndicators`）与 `validate_hooks()` 对 `UserPromptSubmit` / `PreToolTrust` 事件的支持，并补充回归测试。
+- 刷新 `README.md`、`README.zh-CN.md` 与 `config/README.md` 至 Desktop `2.43.1`、CLI `1.6.4` 与 VS Code 扩展 `1.14.0`。
+- 明确 `verify.py --live` 需在宿主普通终端且不在禁止访问 `config.json` 的受限插件会话内运行。
+
 ## v1.2.0 — 2026-12-04
 
 - 补齐旧版全局记忆迁移、规则路径更新和技能入口修复。备份会拦截未核对的旧记忆，清理前检查源索引及其主题。CLI 状态栏在窄窗口优先保留审批提示。

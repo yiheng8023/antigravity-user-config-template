@@ -1,10 +1,10 @@
 # Configuration choices / 配置取舍
 
-Configuration reference checked on 2026-12-04 against Desktop 2.38.0,
-CLI 1.5.23, and VS Code extension 1.14.0. Compatibility depends on the installed
+Configuration reference checked on 2026-12-26 against Desktop 2.43.1,
+CLI 1.6.4, and VS Code extension 1.14.0. Compatibility depends on the installed
 client and account.
 
-于 2026-12-04 对照官方文档核对 Desktop 2.38.0、CLI 1.5.23 与 VS Code 扩展 1.14.0。
+于 2026-12-26 对照官方文档核对 Desktop 2.43.1、CLI 1.6.4 与 VS Code 扩展 1.14.0。
 具体功能取决于已安装客户端和账号。
 
 | Choice / 选项 | Default install / 默认安装 | `--profile auto` (Recommended / 推荐) | `--profile turbo` |
@@ -83,21 +83,26 @@ Sources / 依据：
 
 ## Meta-guidance source / 元指导来源
 
-The bounded block in `AGENTS.md` uses the **AI prompt edition** from
-`YIYUAN-CALIBRATION/common/meta-guidance/ai-prompt.zh-CN.md`.
-`config/meta-guidance.json` pins the source revision and the SHA-256 of the text
-normalized to LF, with outer whitespace removed and one final newline.
-The regular verifier checks the embedded block against that digest; to check the
-current local source as well, run:
+When a host or installed plugin (such as YIYUAN Accord) provides shared
+meta-guidance, `AGENTS.md` omits the `META_GUIDANCE_START`/`META_GUIDANCE_END`
+block to prevent duplicate injection; the template does not depend on any
+specific plugin. `config/meta-guidance.json` remains pinned to the **AI prompt
+edition** (`YIYUAN-CALIBRATION/common/meta-guidance/ai-prompt.zh-CN.md`, SHA-256
+of LF-normalized text with outer whitespace removed and one final newline).
+`verify.py` validates the embedded block only when those markers are present and
+rejects partial markers. Pass `--guidance-source` to check the upstream source
+for drift regardless of whether the block is embedded:
 
 ```sh
 python -B scripts/verify.py --guidance-source ../YIYUAN-CALIBRATION
 ```
 
-`AGENTS.md` 的标记块使用 **AI 提示词版**中文原文。来源提交和规范化文本摘要记录
-在 `config/meta-guidance.json`。普通校验只证明嵌入文本与固定来源一致；显式提供
-原文仓目录才会检查当前上游是否变化。更新时一起审查原文、标记块和来源记录，
-个人规则放在标记块之外。通用版不用于这个标记块。
+若宿主或已安装插件（如 YIYUAN Accord）提供共享元指导，`AGENTS.md` 省略
+`META_GUIDANCE_START`/`META_GUIDANCE_END` 标记块以避免重复注入；本模板不依赖
+特定插件。`config/meta-guidance.json` 继续固定 **AI 提示词版**中文原文，供独立嵌入
+及来源追溯使用。`verify.py` 采用条件校验：含成对标记块时严格校验边界与摘要，双标记
+同时省略时直接放行，显式提供 `--guidance-source` 时始终检查当前上游原文是否变化。
+通用版不用于该标记块。
 
 ## Shared rules entry / 多端共享规则入口
 
@@ -152,18 +157,42 @@ Markdown 文件，再用仓库快照补缺。有索引和技能入口后，安�
 
 ## Desktop and CLI preferences / 桌面与终端体验
 
-Desktop 2.38.0 enables the message-box context and quota indicator setting
-(`contextUsageIndicatorEnabled: true`, included in `config.example.json`),
-adds account privacy masking (`Hide name and email`), and supports continuing
-scheduled automations in the same conversation. CLI 1.5.14–1.5.23 add
-`showThinking` (`/thinking`), live step checklists, `~/.agents/skills` discovery
-(with `~/.gemini` taking precedence on name collisions), `agy usage`, and
-`agy conversations list/clean/compact`.
+Desktop 2.38.0–2.43.1 add `contextUsageIndicatorEnabled: true` (included in
+`config.example.json`), account privacy masking (`Hide name and email`),
+continuing scheduled automations in the same conversation, consolidation of
+`Default` into `Request Review` (2.39.0), reorganized Settings sections (2.42.0),
+custom `/theme` plugins, Auto mode auto-approval for read-only non-destructive
+MCP tools on personal accounts, and gradual rollout of local Workspace Trust /
+Restricted Mode (2.43.0, blocking repository-level MCP servers, hooks, custom
+agents, workflows, and executable plugin components in untrusted folders).
 
-Desktop 2.38.0 新增消息框上下文与配额指示器（`contextUsageIndicatorEnabled: true`，
-已纳入基础模板）、账号隐私隐藏（`Hide name and email`）与定时自动化同会话续跑；
-CLI 1.5.14–1.5.23 新增 `showThinking`（`/thinking`）、实时步骤清单、`~/.agents/skills`
-跨工具技能发现（同名时 `~/.gemini` 优先）、`agy usage` 与 `agy conversations` 管理命令。
+CLI 1.5.14–1.6.4 add `showThinking` (`/thinking`), live step checklists,
+`~/.agents/skills` discovery (with `~/.gemini` taking precedence on name
+collisions), `agy usage`, `agy conversations list/clean/compact`, `adaptive` and
+custom `colorScheme` values with `lightColorScheme`/`darkColorScheme` (1.5.23+),
+`usageIndicators` (`context`, `quota`, `reset`; 1.5.28–1.5.30), built-in skills
+excluded from the 20,000-token user customization budget and `used_percentage`
+aligned to the auto-compaction ceiling (1.5.30), `agy agentview`,
+`agentViewOnStart`, and `sharedServer` (1.6.0), Agent Plugins 1.1.0 portable
+hooks including `UserPromptSubmit` (1.6.1), saved `ask` rules taking precedence
+over `allow` rules (1.6.2), and native opt-in `terminalTitle` in `/config`
+(1.6.4; custom `cli/title.js` remains valid and adds `[APPROVE]` alerts).
+
+Desktop 2.38.0–2.43.1 新增上下文与配额指示器（`contextUsageIndicatorEnabled: true`，
+已纳入基础模板）、账号隐私隐藏、定时自动化同会话续跑、`Default` 并入 `Request Review`
+（2.39.0）、设置项分区重组（2.42.0）、自定义 `/theme` 插件、个人账号 Auto 模式下自动
+放行只读无害 MCP，以及本地 Workspace Trust / Restricted Mode 渐进推出（2.43.0，未信任
+文件夹会屏蔽仓级 MCP、Hook、自定义 Agent、工作流与可执行插件组件）。
+
+CLI 1.5.14–1.6.4 新增 `showThinking`（`/thinking`）、实时步骤清单、`~/.agents/skills`
+跨工具技能发现（同名时 `~/.gemini` 优先）、`agy usage`、`agy conversations` 管理命令、
+`adaptive` 与自定义主题 `colorScheme`（配合 `lightColorScheme`/`darkColorScheme`，
+1.5.23+）、`usageIndicators`（`context`/`quota`/`reset`，1.5.28–1.5.30）、内置技能不再
+挤占 20,000-token 用户定制预算且 `used_percentage` 对齐自动压缩上限（1.5.30）、
+`agy agentview` / `agentViewOnStart` / `sharedServer`（1.6.0）、Agent Plugins 1.1.0
+可移植 Hook（含 `UserPromptSubmit`，1.6.1）、已保存 `ask` 规则优先于 `allow`（1.6.2），
+以及 `/config` 原生 `terminalTitle` 选项（1.6.4；自研 `cli/title.js` 继续保留 `[APPROVE]`
+审批高亮）。
 
 Recent Desktop and CLI versions apply their own native Auto rules for
 outside-workspace reads and selected writes. The CLI Auto template leaves
@@ -216,17 +245,17 @@ settings after an upgrade.
 ## Modular rules, custom subagents & CLI scripts / 模块化规则、子智能体与 CLI 脚本
 
 - **Progressive global memory via Skill references (`~/.gemini/config/skills/global-memory/references/`)**: Antigravity 2.36+ enforces a hardcoded protection boundary over non-standard subfolders inside `~/.gemini/config/` (blocking `read_file` on `~/.gemini/config/memory/`). When a private derivative repo contains real memory files, `install.py` and `memory.py` install them under `skills/global-memory/references/` with a minimal `SKILL.md` wrapper; installing directly from this public template creates no empty skill shell.
-- **Modular rules (`rules/*.md`)**: Uses YAML `trigger: model_decision` for progressive loading instead of inflating always-on `AGENTS.md` context. Includes `workflow-routing.md` for slash-command-free orchestration, with an explicit retirement notice once a host-level capability coordinator takes over.
+- **Modular rules (`rules/*.md`)**: Uses YAML `trigger: model_decision` for progressive loading instead of inflating always-on `AGENTS.md` context. Retains engineering and platform hygiene rules (`git-collaboration-hygiene.md`, `verification-and-hygiene.md`, `windows-shell-safety.md`); the former transition rule `workflow-routing.md` has been retired now that host-level capability coordination plugins handle dynamic orchestration.
 - **Custom subagents (`agents/*.md`)**: Defines focused `fast-scout`, `strict-reviewer`, and `test-verifier` roles following official frontmatter defaults without brittle tool-name allowlists.
 - **CLI status line & title (`cli/statusline.js`, `cli/title.js`)**: Zero-dependency Node.js scripts enabled in `cli-settings.example.json` alongside `"pickerGrouping": "grouped"`, `"historySize": 5000`, and `"clearScrollbackOnResize": false`, surfacing `APPROVE` prompts when `tool_confirmation_pending` is true. Existing user settings always take precedence during merge.
-- **Context-budget hygiene for extensions**: All active skills, custom subagents, workflows, and MCP tools share a 20,000-token customization budget. Keep complementary plugins and lazy-loaded MCP servers (tunable via `enabledTools`/`disabledTools`/`timeoutSeconds`), avoid duplicate marketplace plugins for services already configured as MCP servers, and use plugin UI toggles or `~/.gemini/config/skills.json` `exclude` entries to trim unused multi-host skills without altering shared sources.
+- **Context-budget hygiene for extensions**: Active user skills, custom subagents, workflows, and MCP tools share a 20,000-token customization budget (since CLI 1.5.30, built-in skills no longer count against this budget). Keep complementary plugins and lazy-loaded MCP servers (tunable via `enabledTools`/`disabledTools`/`timeoutSeconds`), avoid duplicate marketplace plugins for services already configured as MCP servers, and use plugin UI toggles or `~/.gemini/config/skills.json` `exclude` entries to trim unused multi-host skills without altering shared sources.
 - **No synchronous `Stop` git-push Hook**: Antigravity executes `command` Hooks synchronously on the agent loop (30s timeout). Running network `git push` inside `Stop` would stall or fail turns offline, so memory/knowledge backups remain explicit via `scripts/memory.py --backup` and `scripts/knowledge.py --backup`.
 
 - **基于官方 Skill 目录的渐进式全局记忆 (`~/.gemini/config/skills/global-memory/references/`)**：Antigravity 2.36+ 对 `~/.gemini/config/` 下的非官方子目录实施硬编码系统保护（`read_file` 访问 `~/.gemini/config/memory/` 会被直接拒绝）。私有派生仓含真实记忆文件时，`install.py` 与 `memory.py` 会将其安装至 `skills/global-memory/references/` 并配极简 `SKILL.md` 入口；直接使用公开模板安装不会生成空壳 Skill。
-- **模块化规则 (`rules/*.md`)**：通过 YAML `trigger: model_decision` 实现按需渐进加载，避免将细则全部塞进常驻 `AGENTS.md` 占用上下文预算。其中 `workflow-routing.md` 提供免手敲 `/` 自动调度，并声明了在宿主动态编排插件接管后的明确退役条件。
+- **模块化规则 (`rules/*.md`)**：通过 YAML `trigger: model_decision` 实现按需渐进加载，避免将细则全部塞进常驻 `AGENTS.md` 占用上下文预算。当前仅保留工程与平台规范（`git-collaboration-hygiene.md`、`verification-and-hygiene.md`、`windows-shell-safety.md`）；原过渡规则 `workflow-routing.md` 已在宿主级动态编排插件接管后退役。
 - **全局自定义子智能体 (`agents/*.md`)**：预置只读侦察、独立审查与回归验收三类专精角色，遵循官方 frontmatter 规范。
 - **CLI 状态栏与动态标题 (`cli/statusline.js`, `cli/title.js`)**：零依赖跨平台 Node.js 脚本，在 `cli-settings.example.json` 中配合 `"pickerGrouping": "grouped"`、`"historySize": 5000` 与 `"clearScrollbackOnResize": false`，并在 `tool_confirmation_pending` 为真时突出显示 `APPROVE` 审批提醒；合并时用户本机已有配置始终优先。
-- **扩展生态与 20,000-token 上下文预算原则**：所有启用的技能、自定义子智能体、工作流与 MCP 工具共享 20,000-token 定制预算。建议保留职责互补的插件与懒加载 MCP（可按需使用 `enabledTools`/`disabledTools`/`timeoutSeconds`），避免与已有 MCP 重复安装同功能市场插件；需在 Antigravity 内单向裁剪多宿主共享技能时，优先使用 Customizations 开关或 `~/.gemini/config/skills.json` 的 `exclude` 过滤。
+- **扩展生态与 20,000-token 上下文预算原则**：所有启用的用户技能、自定义子智能体、工作流与 MCP 工具共享 20,000-token 定制预算（CLI 1.5.30 起内置技能不再计入该预算）。建议保留职责互补的插件与懒加载 MCP（可按需使用 `enabledTools`/`disabledTools`/`timeoutSeconds`），避免与已有 MCP 重复安装同功能市场插件；需在 Antigravity 内单向裁剪多宿主共享技能时，优先使用 Customizations 开关或 `~/.gemini/config/skills.json` 的 `exclude` 过滤。
 - **刻意不在同步 `Stop` Hook 中自动联网 `git push`**：Antigravity 的命令型 Hook 同步阻塞主循环，网络波动会直接卡住每轮收尾，因此记忆与知识库同步继续走显式 `memory.py --backup` 与密钥扫描校验。
 
 - [Desktop and CLI release notes / 版本记录](https://antigravity.google/docs/changelog)

@@ -24,24 +24,22 @@ CLI_ENUMS = {
     "agentMode": ("", "accept-edits", "auto", "plan"),
     "altScreenMode": ("default", "always", "never"),
     "artifactReviewPolicy": ("asks-for-review", "agent-decides", "always-proceed"),
-    "colorScheme": (
-        "light", "solarized light", "colorblind-friendly light",
-        "dark", "solarized dark", "colorblind-friendly dark",
-        "tokyo night", "terminal",
-    ),
     "editorMode": ("default", "vim"),
+    "modelProvider": ("", "gemini"),
     "pickerGrouping": ("none", "grouped"),
     "queuedMessages": ("queue", "send-immediately"),
     "runningLightSpeed": ("fast", "medium", "slow", "off"),
+    "sharedServer": ("off", "attach", "auto-start"),
     "toolPermission": ("request-review", "proceed-in-sandbox", "always-proceed", "strict"),
     "verbosity": ("high", "medium", "low"),
 }
 CLI_BOOLEANS = (
-    "allowNonWorkspaceAccess", "clearScrollbackOnResize", "copyOnSelect",
+    "agentViewOnStart", "allowNonWorkspaceAccess", "clearScrollbackOnResize", "copyOnSelect",
     "disableSlashCommands", "enableTerminalSandbox", "hideActiveItems",
     "notifications", "showFeedbackSurvey", "showThinking", "showTips",
     "useG1Credits", "useTerminalCursor", "vimInsertFirst",
 )
+USAGE_INDICATORS = {"context", "quota", "reset"}
 PROFILE_TEMPLATES = {
     "auto": {
         "config/config.example.json": "config/config.auto.example.json",
@@ -94,6 +92,17 @@ def validate_cli_settings(data: dict, name: str) -> None:
         raise ValueError(f"Invalid {name}.historySize: expected integer >= -1")
     if "editor" in data and (not isinstance(data["editor"], str) or not data["editor"].strip()):
         raise ValueError(f"Invalid {name}.editor: expected non-empty string")
+    for key in ("colorScheme", "lightColorScheme", "darkColorScheme"):
+        if key in data and (not isinstance(data[key], str) or not data[key].strip()):
+            raise ValueError(f"Invalid {name}.{key}: expected non-empty string")
+    if "usageIndicators" in data:
+        items = data["usageIndicators"]
+        if (
+            not isinstance(items, list)
+            or any(not isinstance(item, str) or item not in USAGE_INDICATORS for item in items)
+            or len(set(items)) != len(items)
+        ):
+            raise ValueError(f"Invalid {name}.usageIndicators: expected unique list of context/quota/reset")
     if "permissions" in data:
         perms = data["permissions"]
         if not isinstance(perms, dict) or (set(perms) - {"allow", "ask", "deny"}):
@@ -150,7 +159,7 @@ def validate_hooks(data: dict) -> None:
             raise ValueError(f"Invalid hook definition: {name}")
         if "enabled" in config and not isinstance(config["enabled"], bool):
             raise ValueError(f"Invalid hook enabled flag: {name}")
-        for event in ("PreToolUse", "PostToolUse", "PreInvocation", "PostInvocation", "Stop", "SessionStart"):
+        for event in ("SessionStart", "UserPromptSubmit", "PreToolTrust", "PreToolUse", "PostToolUse", "PreInvocation", "PostInvocation", "Stop"):
             if event not in config:
                 continue
             groups = config[event]
