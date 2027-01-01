@@ -7,6 +7,14 @@
 
 ## 协议与容错
 
+CLI 1.6.5 及以上版本提供 `model.quota_bucket` 时，状态栏从该桶的
+`remaining_fraction` 显示当前模型的剩余额度（如 `quota:42%`）。无匹配桶、已停用、
+缺少有效比例或空间不足时省略。脚本不额外联网，也不读取账号文件。窄屏优先显示审批提醒。
+
+需要宿主自带的额度和重置时间时，在 `/config` 选择对应的用量指标。已有自定义状态栏
+可设置 `statusLine.stack_with_default` 为 `true` 叠加原生栏。自定义标题优先于原生
+`terminalTitle`，安装器尊重已有的原生选项和自定义命令。
+
 两个脚本均遵循 [Status line](https://antigravity.google/docs/cli/statusline) 与 [Terminal title](https://antigravity.google/docs/cli/title) 规范：遇到空输入、非法 JSON 或缺失字段时安全输出兜底文本并以退出码 `0` 结束，避免触发 CLI 连续失败自动禁用机制。
 
 ## 本地快速自测

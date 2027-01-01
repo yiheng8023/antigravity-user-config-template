@@ -102,6 +102,17 @@ function render(data) {
     parts.push(formatContext(usedPct, narrow) + suffix);
   }
 
+  // CLI 1.6.5 起由宿主选择约束当前模型的额度桶，不按模型名猜测。
+  const key = data?.model?.quota_bucket;
+  const bucket = typeof key === 'string' && key && Object.hasOwn(data?.quota ?? {}, key)
+    ? data.quota[key] : null;
+  const fraction = bucket?.remaining_fraction;
+  if (!bucket?.disabled && Number.isFinite(fraction) && fraction >= 0 && fraction <= 1) {
+    const color = fraction <= 0.1 ? ANSI.red : fraction <= 0.25 ? ANSI.yellow : ANSI.dim;
+    const percent = fraction > 0 && fraction < 0.01 ? '<1' : Math.round(fraction * 100);
+    parts.push(`${color}quota:${percent}%${ANSI.reset}`);
+  }
+
   const dir = workspaceName(data);
   if (dir) {
     const vcs = typeof data?.vcs?.type === 'string' && data.vcs.type ? `:${data.vcs.type}` : '';

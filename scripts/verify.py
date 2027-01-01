@@ -14,7 +14,7 @@ from pathlib import Path
 
 from safety import SECRET_PATTERNS, is_template_repo as template_repository
 
-from install import read_object, validate_sections, validate_hooks, validate_cli_settings
+from install import RETIRED_RULES, read_object, report_retired_rules, validate_sections, validate_hooks, validate_cli_settings
 from memory import linked_topics, live_memory_notes
 
 REPO = Path(__file__).resolve().parent.parent
@@ -158,10 +158,6 @@ def main() -> None:
             if phrase not in zh:
                 errs.append(f"Template README.zh-CN.md missing phrase: {phrase}")
 
-        # Ensure no private bridge rules leaked into template
-        if (REPO / "rules" / "explicit-skills-bridge.md").exists():
-            errs.append("Template repository must NOT contain private rule: rules/explicit-skills-bridge.md")
-
         # Ensure no personal memory files leaked into template
         mem_dir = REPO / "memory"
         if mem_dir.exists():
@@ -281,6 +277,9 @@ def main() -> None:
 
     if (REPO / "rules").is_dir():
         errs.extend(validate_rules_dir(REPO / "rules", "rules"))
+        for name in RETIRED_RULES:
+            if (REPO / "rules" / name).exists():
+                errs.append(f"Retired rule must not be bundled: rules/{name}")
     if (REPO / "agents").is_dir():
         errs.extend(validate_agents_dir(REPO / "agents", "agents"))
     errs.extend(validate_cli_scripts(REPO))
@@ -458,6 +457,12 @@ def configuration_notes(config: dict, cli: dict, home: Path) -> list[str]:
     """仅提示配置取舍，不修改用户选择，也不输出本机路径或权限规则内容。"""
     notes = []
     settings = config.get("userSettings", {})
+    if settings.get("permissionPreset") == "AGENT_PERMISSION_PRESET_AUTO" and "agentMode" not in cli:
+        notes.append("CLI agentMode is unset. Auto depends on host support. Verify the active session separately.")
+    status = cli.get("statusLine")
+    if (isinstance(status, dict) and status.get("command") and status.get("enabled", True)
+            and not status.get("stack_with_default") and {"quota", "reset"}.intersection(cli.get("usageIndicators", []))):
+        notes.append("Custom statusLine hides built-in quota/reset indicators. Set statusLine.stack_with_default to true to show both.")
     if settings.get("permissionPreset") == "AGENT_PERMISSION_PRESET_TURBO" or cli.get("toolPermission") == "always-proceed":
         notes.append("Turbo / always-proceed is configured; the Git guard does not isolate other commands.")
     if settings.get("allowAgentAccessNonWorkspaceFiles") is True or cli.get("allowNonWorkspaceAccess") is True:
@@ -492,8 +497,9 @@ def desktop_cli_comparison(settings: dict, cli: dict) -> tuple[list[str], list[s
         "AGENT_PERMISSION_PRESET_AUTO", "AGENT_PERMISSION_PRESET_REQUEST_REVIEW",
     ):
         if preset == "AGENT_PERMISSION_PRESET_AUTO":
-            cli_auto = cli.get("agentMode", "auto") == "auto" and cli.get("toolPermission") not in ("always-proceed", "strict")
-            pairs.append(("agentMode (Auto)", True, cli_auto))
+            incompatible = cli.get("toolPermission") in ("always-proceed", "strict")
+            if "agentMode" in cli or incompatible:
+                pairs.append(("agentMode (Auto)", True, cli.get("agentMode") == "auto" and not incompatible))
         else:
             pairs.append(("toolPermission (Turbo)", preset == "AGENT_PERMISSION_PRESET_TURBO",
                           cli.get("toolPermission") == "always-proceed"))
@@ -530,9 +536,9 @@ def verify_live() -> list[str]:
     if not guidance_errors:
         live_rules_text = (root / "AGENTS.md").read_text(encoding="utf-8-sig")
         if "<!-- META_GUIDANCE_START -->" in live_rules_text:
-            print("Live meta-guidance matches the pinned AI source.")
+            print("Live meta-guidance matches the pinned AI source. Check for duplication if a plugin also provides guidance.")
         else:
-            print("Live AGENTS.md delegates shared meta-guidance to an active plugin or host instruction.")
+            print("No embedded meta-guidance in live AGENTS.md. Host or plugin delivery has not been verified.")
     for rel, sections in [
         ("config/config.json", {"plugins": dict, "userSettings": dict}),
         ("config/mcp_config.json", {"mcpServers": dict}),
@@ -545,7 +551,7 @@ def verify_live() -> list[str]:
             data, _ = read_object(target)
             validate_sections(data, rel, sections)
             if rel == "antigravity-cli/settings.json":
-                validate_cli_settings(data, "CLI settings.json")
+                validate_cli_settings(data, "CLI settings.json", existing=True)
             live[rel] = data
             print(f"Live JSON valid: {rel}")
         except (ValueError, OSError) as exc:
@@ -567,6 +573,7 @@ def verify_live() -> list[str]:
                 if filename in cmd and not (root / "antigravity-cli" / filename).is_file():
                     errs.append(f"Live {key} references missing script: antigravity-cli/{filename}")
     if (root / "config/rules").is_dir():
+        report_retired_rules(root / "config/rules")
         errs.extend(validate_rules_dir(root / "config/rules", "live rules"))
     if (root / "config/agents").is_dir():
         errs.extend(validate_agents_dir(root / "config/agents", "live agents"))

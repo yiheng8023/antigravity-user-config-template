@@ -1,13 +1,13 @@
 # Changelog
 
-## Unreleased
+## v1.3.0 — 2027-01-01
 
-### v1.3.0 候选准备（待发布）
-
+- 升级保留原生标题、用量指标、旧布尔开关与自定义命令。CLI 1.6.5 起，自定义状态栏可显示当前模型剩余额度，缺少有效数据时省略。
+- 安装和实时校验提示残留的退役规则，保留用户修改。未嵌入元指导、CLI 未指定启动模式时，校验器明确说明尚未确认的运行状态。
+- 使用 Python 3.14 在 Windows、macOS 和 Linux 上验证。复核 Desktop 2.43.1、CLI 1.6.7 与 VS Code 扩展 1.14.0。
 - 退役并移除过渡规则 `rules/workflow-routing.md`，并同步从 `AGENTS.md` 移除重复嵌入的元指导标记块（模板不绑定特定插件；宿主或插件提供共享指导时无需重复，独立嵌入仍支持校验）。
 - 将 `scripts/verify.py` 的 `verify_guidance()` 升级为条件校验：含成对 `META_GUIDANCE_START`/`META_GUIDANCE_END` 时严格校验固定摘要，双标记同时省略时直接放行，孤立标记报错，`--guidance-source` 继续核验上游漂移。
 - 修复 `scripts/install.py` 中 `colorScheme` 固定枚举误拒 `adaptive` 与自定义 `/theme` 名称的问题；补齐 CLI `1.5.23–1.6.4` 字段校验（`lightColorScheme`、`darkColorScheme`、`modelProvider`、`agentViewOnStart`、`sharedServer`、`usageIndicators`）与 `validate_hooks()` 对 `UserPromptSubmit` / `PreToolTrust` 事件的支持，并补充回归测试。
-- 刷新 `README.md`、`README.zh-CN.md` 与 `config/README.md` 至 Desktop `2.43.1`、CLI `1.6.4` 与 VS Code 扩展 `1.14.0`。
 - 明确 `verify.py --live` 需在宿主普通终端且不在禁止访问 `config.json` 的受限插件会话内运行。
 
 ## v1.2.0 — 2026-12-04

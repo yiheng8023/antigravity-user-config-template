@@ -40,6 +40,7 @@ CLI_BOOLEANS = (
     "useG1Credits", "useTerminalCursor", "vimInsertFirst",
 )
 USAGE_INDICATORS = {"context", "quota", "reset"}
+RETIRED_RULES = ("workflow-routing.md", "explicit-skills-bridge.md")
 PROFILE_TEMPLATES = {
     "auto": {
         "config/config.example.json": "config/config.auto.example.json",
@@ -77,7 +78,7 @@ def validate_sections(data: dict, name: str, sections: dict[str, type]) -> None:
             raise ValueError(f"Invalid {name}.{key}: expected object entries")
 
 
-def validate_cli_settings(data: dict, name: str) -> None:
+def validate_cli_settings(data: dict, name: str, *, existing: bool = False) -> None:
     """校验模板使用的公开 CLI 字段；保留未知字段以兼容后续版本。"""
     validate_sections(data, name, {"trustedWorkspaces": list})
     for key, choices in CLI_ENUMS.items():
@@ -114,6 +115,9 @@ def validate_cli_settings(data: dict, name: str) -> None:
         if key not in data:
             continue
         block = data[key]
+        # 宿主仍接受旧布尔值，按无命令处理。只兼容已有设置，模板仍要求对象。
+        if existing and isinstance(block, bool):
+            continue
         if not isinstance(block, dict):
             raise ValueError(f"Invalid {name}.{key}: expected object")
         if "type" in block and block["type"] != "command":
@@ -239,10 +243,17 @@ def copy_dir(src: Path, dst: Path, dry: bool, preserve: bool = False) -> None:
         copy_file(item, dst / rel, dry, preserve=preserve)
 
 
+def report_retired_rules(rules: Path) -> None:
+    for name in RETIRED_RULES:
+        if (rules / name).is_file():
+            print(f"  Retired rule still present: {name}. Review local edits and move it outside rules/ if superseded.")
+
+
 def install_rules(home: Path, dry: bool, replace: bool) -> None:
     """使用 App、CLI 和 IDE 扩展共有的入口；默认保留已有任一入口的规则。"""
     target = home / ".gemini/AGENTS.md"
     legacy = home / ".gemini/config/AGENTS.md"
+    report_retired_rules(legacy.parent / "rules")
     if not replace and (target.exists() or legacy.exists()):
         print("  kept existing global rules; --replace-rules explicitly migrates the legacy config/AGENTS.md")
         return
@@ -322,6 +333,11 @@ def merge_hooks(template: dict, existing: dict, hook_path: Path) -> dict:
 def merge_cli(template: dict, existing: dict, home: Path) -> dict:
     projects = Path("C:/Projects") if platform.system() == "Windows" and Path("C:/Projects").exists() else home / "Projects"
     result = copy.deepcopy(template)
+    # 自定义标题优先于原生标题，替换原生状态栏还会隐藏额度和重置时间。
+    if "terminalTitle" in existing:
+        result.pop("title", None)
+    if {"quota", "reset"}.intersection(existing.get("usageIndicators", [])):
+        result.pop("statusLine", None)
     result["trustedWorkspaces"] = [w.replace("__PROJECTS_DIR__", str(projects)).replace("__USER_HOME__", str(home)) for w in template.get("trustedWorkspaces", [])]
     cli_dir_posix = (home / ".gemini/antigravity-cli").as_posix()
     for section_key in ("statusLine", "title"):
@@ -360,7 +376,7 @@ def main() -> None:
             validate_sections(existing, target.name, sections)
             if source == "config/cli-settings.example.json":
                 validate_cli_settings(template, source)
-                validate_cli_settings(existing, "CLI settings.json")
+                validate_cli_settings(existing, "CLI settings.json", existing=True)
             if source == "hooks.json":
                 validate_hooks(template)
                 validate_hooks(existing)

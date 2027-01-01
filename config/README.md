@@ -1,10 +1,10 @@
 # Configuration choices / 配置取舍
 
-Configuration reference checked on 2026-12-26 against Desktop 2.43.1,
-CLI 1.6.4, and VS Code extension 1.14.0. Compatibility depends on the installed
+Configuration reference checked on 2027-01-01 against Desktop 2.43.1,
+CLI 1.6.7, and VS Code extension 1.14.0. Compatibility depends on the installed
 client and account.
 
-于 2026-12-26 对照官方文档核对 Desktop 2.43.1、CLI 1.6.4 与 VS Code 扩展 1.14.0。
+于 2027-01-01 对照官方文档核对 Desktop 2.43.1、CLI 1.6.7 与 VS Code 扩展 1.14.0。
 具体功能取决于已安装客户端和账号。
 
 | Choice / 选项 | Default install / 默认安装 | `--profile auto` (Recommended / 推荐) | `--profile turbo` |
@@ -80,6 +80,31 @@ Sources / 依据：
 - [CLI JSON schema](https://antigravity.google/schemas/v1/settings.json)
 - [Plugins](https://antigravity.google/docs/plugins)
 - [Hooks](https://antigravity.google/docs/hooks)
+
+## Upgrading from v1.2 / 从 v1.2 升级
+
+Run `python -B scripts/install.py --dry-run` before upgrading. The installer and
+`verify.py --live` report retired rules such as `workflow-routing.md`
+in `~/.gemini/config/rules/`. Review local edits and move redundant files outside
+that directory after confirming your replacement works. Even `--replace-rules`
+preserves modular rules. Check for duplicate guidance in `~/.gemini/AGENTS.md`.
+An absent block alone cannot confirm delivery by a plugin or host.
+
+升级前先执行 `python -B scripts/install.py --dry-run`。安装器和 `verify.py --live`
+会提示 `~/.gemini/config/rules/` 中残留的 `workflow-routing.md`。
+核对本地修改并确认替代方案生效后，再将多余文件移到规则目录外。`--replace-rules`
+也会保留模块规则。请同时检查 `~/.gemini/AGENTS.md` 是否重复嵌入元指导。
+缺少标记块时，校验器无法据此判定宿主或插件是否已提供元指导。
+
+CLI 1.6.5+ supplies `model.quota_bucket` to the [custom status line](../cli/README.md).
+The installer keeps native `terminalTitle` and built-in `quota` or `reset` displays
+when configured. Existing command blocks and legacy boolean switches take priority.
+For both status lines set `statusLine.stack_with_default` to `true`.
+
+CLI 1.6.5 起，[自定义状态栏](../cli/README.md) 可按 `model.quota_bucket` 显示当前模型剩余额度。
+已设置原生 `terminalTitle` 或启用原生 `quota`、`reset` 时，安装器不会为相应位置
+新增自定义命令。原有命令块和旧布尔开关继续保留。可设 `statusLine.stack_with_default`
+为 `true` 同时显示两栏。
 
 ## Meta-guidance source / 元指导来源
 

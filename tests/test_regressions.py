@@ -258,6 +258,13 @@ class TemporaryHome(unittest.TestCase):
         self.assertEqual(set(different), {"toolPermission (Turbo)", "queuedMessages"})
         self.assertNotIn("allowNonWorkspaceAccess", matched)
 
+    def test_host_default_does_not_prove_cli_auto(self):
+        settings = {"permissionPreset": "AGENT_PERMISSION_PRESET_AUTO"}
+        self.assertEqual(verify.desktop_cli_comparison(settings, {}), ([], []))
+        notes = verify.configuration_notes({"userSettings": settings}, {}, self.home)
+        self.assertIn("agentMode is unset", " ".join(notes))
+        self.assertIn("agentMode (Auto)", verify.desktop_cli_comparison(settings, {"toolPermission": "strict"})[1])
+
     def test_desktop_cli_comparison_supports_auto_mode(self):
         desktop = {"permissionPreset": "AGENT_PERMISSION_PRESET_AUTO"}
         matched, different = verify.desktop_cli_comparison(desktop, {"agentMode": "auto"})
@@ -765,8 +772,63 @@ class EnhancementTests(unittest.TestCase):
         self.assertTrue((self.cli / "statusline.js").is_file())
         self.assertTrue((self.cli / "title.js").is_file())
 
+    def test_retired_rules_survive_upgrade_with_actionable_warning(self):
+        rules = self.config / "rules"
+        rules.mkdir(parents=True)
+        old = ("workflow-routing.md", "explicit-skills-bridge.md")
+        for name in old:
+            (rules / name).write_bytes(b"local customization")
+        for args in (("--dry-run",), (), ("--replace-rules",), ("--skip-rules",)):
+            result = self.run_install("--skip-memory", *args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for name in old:
+                self.assertEqual(name in result.stdout, "--skip-rules" not in args)
+                self.assertEqual((rules / name).read_bytes(), b"local customization")
+
+    def test_preserve_native_indicators_title_and_trust_on_upgrade(self):
+        target = self.cli / "settings.json"
+        target.parent.mkdir(parents=True)
+        for indicator in ("quota", "reset"):
+            original = {"usageIndicators": [indicator], "terminalTitle": ["project"],
+                        "trustedWorkspaces": ["my project"], "future": {"enabled": False}}
+            target.write_text(json.dumps(original), encoding="utf-8")
+            for _ in range(2):
+                result = self.run_install("--skip-rules")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                actual = json.loads(target.read_text(encoding="utf-8"))
+                self.assertNotIn("statusLine", actual)
+                self.assertNotIn("title", actual)
+                for key, value in original.items():
+                    self.assertEqual(actual[key], value)
+
+    def test_custom_indicators_are_preserved_and_conflicts_reported(self):
+        original = {"usageIndicators": ["reset"], "statusLine": {"command": "custom"},
+                    "terminalTitle": [], "title": {"enabled": False}}
+        template = install.read_template("config/cli-settings.example.json", "default")
+        actual = install.merge_cli(template, original, self.home)
+        self.assertEqual(actual["statusLine"], original["statusLine"])
+        self.assertEqual(actual["title"], original["title"])
+        self.assertIn("stack_with_default", " ".join(verify.configuration_notes({}, actual, self.home)))
+        for option in ({"stack_with_default": True}, {"enabled": False}):
+            actual["statusLine"] = {**original["statusLine"], **option}
+            self.assertFalse(verify.configuration_notes({}, actual, self.home))
+
+    def test_existing_legacy_booleans_preserved_but_not_bundled(self):
+        target = self.cli / "settings.json"
+        target.parent.mkdir(parents=True)
+        for value in (True, False):
+            original = {"statusLine": value, "title": not value}
+            target.write_text(json.dumps(original), encoding="utf-8")
+            result = self.run_install("--skip-rules")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            actual = json.loads(target.read_text(encoding="utf-8"))
+            for key in original:
+                self.assertIs(actual[key], original[key])
+                with self.assertRaises(ValueError):
+                    install.validate_cli_settings({key: original[key]}, "template")
+
     def test_invalid_statusline_or_title_causes_zero_writes(self):
-        for bad in ({"statusLine": True}, {"title": False}, {"statusLine": {"command": ""}}, {"statusLine": {"padding": -1}}):
+        for bad in ({"statusLine": 1}, {"title": "off"}, {"statusLine": {"command": ""}}, {"statusLine": {"padding": -1}}):
             with self.subTest(bad=bad):
                 target = self.cli / "settings.json"
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -817,6 +879,23 @@ class EnhancementTests(unittest.TestCase):
                         self.assertIn("[APPROVE]", res.stdout)
                 elif payload is pending:
                     self.assertIn("APPROVE", res.stdout)
+
+    def test_statusline_only_reports_current_model_quota(self):
+        def render(bucket, key="active", width=100):
+            payload = {"model": {"quota_bucket": key}, "tool_confirmation_pending": True,
+                       "terminal_width": width, "quota": {"active": bucket, "other": {"remaining_fraction": 0.7}}}
+            return subprocess.run(["node", str(REPO / "cli/statusline.js")], input=json.dumps(payload),
+                                  capture_output=True, text=True, encoding="utf-8", check=True).stdout
+
+        for fraction, label in ((0, "0%"), (0.002, "<1%"), (0.42, "42%"), (1, "100%")):
+            self.assertIn("quota:" + label, render({"remaining_fraction": fraction}))
+        for bucket in ({}, {"remaining_fraction": 0, "disabled": True}, {"remaining_fraction": -1},
+                       {"remaining_fraction": 2}, {"remaining_fraction": "0.5"}):
+            self.assertNotIn("quota:", render(bucket))
+        self.assertNotIn("quota:", render({"remaining_fraction": 0.3}, key=None))
+        narrow = render({"remaining_fraction": 0.2}, width=8)
+        self.assertIn("APPROVE", narrow)
+        self.assertNotIn("quota:", narrow)
 
     def test_pending_statusline_fits_narrow_terminal(self):
         payload = json.dumps({

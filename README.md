@@ -57,6 +57,7 @@ Auto defaults (`agentMode: "auto"`, `editor: "code --wait"`, `.env` deny rules),
 `--profile turbo` explicitly for unrestricted permission defaults; existing settings still win. See
 [configuration choices](config/README.md).
 Existing rules and memory are kept; `--replace-rules` deliberately replaces rules.
+Review [v1.2 upgrade notes](config/README.md#upgrading-from-v12--从-v12-升级) for retired rules and native CLI displays.
 `--skip-rules` skips rules, memory, and knowledge entirely. Invalid target JSON or
 section types or invalid documented CLI values stop the installer before any write. Changed JSON is backed up and
 replaced atomically.
